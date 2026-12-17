@@ -48,7 +48,7 @@
     bottom: 0;
     max-width: 640px;
     margin: 0 auto;
-    max-height: calc(100dvh - var(--safe-top) - 12px);
+    height: calc(100dvh - var(--safe-top) - 12px);
     display: flex;
     flex-direction: column;
     background: var(--bg);

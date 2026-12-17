@@ -29,6 +29,7 @@
     savings: 'Конверт',
     investment: 'Инвестиции',
     debt: 'Долг',
+    prepaid: 'Оплачено наперёд',
   };
 
   let showArchived = $state(false);

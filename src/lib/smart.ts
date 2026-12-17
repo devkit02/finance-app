@@ -13,6 +13,8 @@ export interface Draft {
   toAmount: number | null;
   account: string | null;
   toAccount: string | null;
+  /** Валюта, названная в тексте: счета других валют форма приглушает. */
+  currency: string | null;
   category: string | null;
   note: string;
   date: string;
@@ -164,6 +166,7 @@ export function parseSmart(m: Model, input: string): Draft {
     toAmount: null,
     account: null,
     toAccount: null,
+    currency: null,
     category: null,
     note: '',
     date: localDate(now),
@@ -241,6 +244,7 @@ export function parseSmart(m: Model, input: string): Draft {
 
   // Если валюта названа, а счёт выбран с другой валютой, счёт не берём.
   const cur = currencies[0];
+  d.currency = cur ?? null;
   if (cur && d.account && m.accountById.get(d.account)?.currency !== cur) {
     d.account = null;
     auto.delete('account');

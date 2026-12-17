@@ -37,6 +37,7 @@
         tags: [...txn.tags],
         auto: new Set<string>(),
         suggestions: [] as string[],
+        currency: null as string | null,
       };
     }
     const d = draft!;
@@ -55,6 +56,7 @@
       tags: [] as string[],
       auto: d.auto,
       suggestions: d.suggestions,
+      currency: d.currency,
     };
   });
 
@@ -221,7 +223,11 @@
   <div class="chips">
     {#each accountsFor(forTransfer, current) as a (a.id)}
       {#if a.id !== exclude}
-        <button class="chip" class:on={a.id === current} onclick={() => set(a.id)}>
+        <button
+          class="chip"
+          class:on={a.id === current}
+          class:other={!!init.currency && a.currency !== init.currency && !forTransfer}
+          onclick={() => set(a.id)}>
           {a.name}
           <span class="sym">{currencySymbol(a.currency)}</span>
         </button>
@@ -265,7 +271,7 @@
           bind:value={amountStr}
           oninput={() => untouch('amount')}
           aria-label="Сумма" />
-        <span class="cur">{acc ? currencySymbol(acc.currency) : ''}</span>
+        <span class="cur">{acc ? currencySymbol(acc.currency) : init.currency ? currencySymbol(init.currency) : ''}</span>
         {@render mark('amount')}
       </div>
       {#if type === 'expense'}
@@ -479,6 +485,9 @@
   }
   .sym {
     opacity: 0.6;
+  }
+  .chips .chip.other:not(.on) {
+    opacity: 0.45;
   }
   .sugg {
     align-items: center;

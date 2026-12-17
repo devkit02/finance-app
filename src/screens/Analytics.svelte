@@ -44,7 +44,6 @@
   // Суммы в валюте показа, один раз на все операции.
   const vals = $derived.by(() => {
     const out = new Array<number | null>(m.txns.length);
-    if (!rates.data && !rates.failed) return out.fill(null);
     for (const t of m.txns) {
       const c = m.accountById.get(t.account)?.currency ?? cur;
       out[t.seq] = rates.convert(t.amount, c, cur, t.date);
@@ -94,7 +93,13 @@
   });
 
   const expenseAvg = $derived(period.kind === 'month' ? averageBefore(m, val, period.key, 6) : null);
-  const delta = $derived(expenseAvg ? (tot.expense - expenseAvg) / expenseAvg : null);
+  // Текущий месяц ещё не закончился: сравниваем с тем, сколько обычно уходит к этому дню.
+  const monthShare = $derived.by(() => {
+    if (period.kind !== 'month' || period.key !== thisMonth) return 1;
+    const [y, mo] = period.key.split('-').map(Number);
+    return Number(today.slice(8, 10)) / new Date(y, mo, 0).getDate();
+  });
+  const delta = $derived(expenseAvg ? (tot.expense - expenseAvg * monthShare) / (expenseAvg * monthShare) : null);
 
   const perDay = $derived.by(() => {
     if (period.kind !== 'month') return null;
@@ -137,6 +142,8 @@
   }
 
   const pct = (v: number, total: number) => (total ? Math.round((v / total) * 100) : 0);
+  // Крупные суммы без копеек, мелкие — с копейками, чтобы не превращались в «0 €».
+  const money = (v: number) => formatMoney(v, cur, { cents: Math.abs(v) < 1000 ? 'always' : 'never' });
 </script>
 
 <Header title="Аналитика" />
@@ -169,7 +176,7 @@
         <span class="tl">Расходы</span>
         <span class="tv num">{formatMoney(tot.expense, cur, { cents: 'never' })}</span>
         {#if delta !== null && Number.isFinite(delta)}
-          <span class="td">{delta > 0 ? '+' : '−'}{Math.abs(Math.round(delta * 100))}% к среднему</span>
+          <span class="td">{delta > 0 ? '+' : '−'}{Math.abs(Math.round(delta * 100))}% к {monthShare < 1 ? 'обычному темпу' : 'среднему'}</span>
         {:else if perDay !== null}
           <span class="td">{formatMoney(perDay, cur, { cents: 'never' })} в день</span>
         {/if}
@@ -186,7 +193,7 @@
       </button>
     </div>
     {#if perDay !== null && delta !== null}
-      <p class="sub muted">В среднем {formatMoney(perDay, cur, { cents: 'never' })} в день · сравнение со средним за 6 месяцев</p>
+      <p class="sub muted">В среднем {formatMoney(perDay, cur, { cents: 'never' })} в день · сравнение со средним за 6 месяцев{monthShare < 1 ? ' на этот же день месяца' : ''}</p>
     {/if}
 
     {#if tree.length}
@@ -201,7 +208,7 @@
               onclick={() => (hasKids ? toggle(n.id) : ops({ category: n.id, type: flow }))}>
               <span class="sw" style:background={colors.of(n.id)}></span>
               <span class="cname">{n.name}</span>
-              <span class="cval num">{formatMoney(n.amount, cur, { cents: 'never' })}</span>
+              <span class="cval num">{money(n.amount)}</span>
               <span class="cpct num">{pct(n.amount, flowTotal)}%</span>
               <span class="meter"><span style:width="{Math.max(0, (n.amount / maxNode) * 100)}%" style:background={colors.of(n.id)}></span></span>
               {#if hasKids}<span class="chev" class:open={open.has(n.id)}><Icon name="down" size={16} /></span>{:else}<span class="chev"><Icon name="right" size={16} /></span>{/if}
@@ -210,7 +217,7 @@
               {#each n.children as c (c.id)}
                 <button class="cat child" class:sel={selected === c.id} onclick={() => ops({ category: c.id, type: flow })}>
                   <span class="cname">{c.name}</span>
-                  <span class="cval num">{formatMoney(c.amount, cur, { cents: 'never' })}</span>
+                  <span class="cval num">{money(c.amount)}</span>
                   <span class="cpct num">{pct(c.amount, n.amount)}%</span>
                   <span class="chev"><Icon name="right" size={16} /></span>
                 </button>
@@ -239,7 +246,7 @@
               <span class="ltitle">{t.note || m.categoryById.get(t.category)?.name}</span>
               <span class="lsub muted">{m.categoryById.get(t.category)?.name} · {formatDateShort(t.date)}</span>
             </span>
-            <span class="num lval">{formatMoney(v, cur, { cents: 'never' })}</span>
+            <span class="num lval">{money(v)}</span>
           </button>
         {/each}
       </div>
@@ -254,7 +261,7 @@
               <span class="ltitle">{g.name}</span>
               <span class="lsub muted">{formatDateShort(g.from)}{g.from !== g.to ? ' – ' + formatDateShort(g.to) : ''} · {g.count} оп.</span>
             </span>
-            <span class="num lval">{formatMoney(g.amount, cur, { cents: 'never' })}</span>
+            <span class="num lval">{money(g.amount)}</span>
           </button>
         {/each}
       </div>

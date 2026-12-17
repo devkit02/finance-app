@@ -197,7 +197,9 @@
     position: sticky;
     top: calc(var(--safe-top) + 64px);
     z-index: 1;
-    padding: 16px 4px 6px;
+    margin: 0 -4px;
+    padding: 14px 8px 6px;
+    background: var(--bg);
     font-size: 14px;
     font-weight: 650;
     color: var(--text-2);

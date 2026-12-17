@@ -33,6 +33,7 @@
       toAmount: null,
       account: null,
       toAccount: null,
+      currency: null,
       category: null,
       note: '',
       date: localDate(now),
