@@ -74,6 +74,8 @@ export interface Txn {
   row: Row;
   /** Изменение ещё не отправлено в репозиторий. */
   pending: boolean;
+  /** Дата позже сегодняшней: например, часть оплаты наперёд за будущий месяц. */
+  future: boolean;
   /** Порядковый номер в общей хронологии. */
   seq: number;
 }
@@ -88,6 +90,7 @@ export interface Model {
   /** Все транзакции от старых к новым. */
   txns: Txn[];
   txnById: Map<string, Txn>;
+  /** Балансы на сегодня: операции будущих дат не учитываются. */
   balances: Map<string, number>;
   txnHeader: string[];
 }
@@ -107,7 +110,7 @@ export function txnPaths(files: Files): string[] {
   return Object.keys(files).filter(isTxnPath).sort();
 }
 
-export function buildModel(files: Files, pendingIds: Set<string>): Model {
+export function buildModel(files: Files, pendingIds: Set<string>, today: string): Model {
   const accounts: Account[] = [];
   if (files[ACCOUNTS_PATH]) {
     table(ACCOUNTS_PATH, files[ACCOUNTS_PATH]).rows.forEach(({ values: r }, index) => {
@@ -172,6 +175,7 @@ export function buildModel(files: Files, pendingIds: Set<string>): Model {
         tags: r.tags ? r.tags.split(';').filter(Boolean) : [],
         row: r,
         pending: pendingIds.has(r.id),
+        future: r.date > today,
         seq: 0,
       });
     }
@@ -183,6 +187,7 @@ export function buildModel(files: Files, pendingIds: Set<string>): Model {
   const balances = new Map<string, number>();
   for (const a of accounts) balances.set(a.id, 0);
   for (const t of txns) {
+    if (t.future) continue;
     balances.set(t.account, (balances.get(t.account) ?? 0) + t.amount);
     if (t.toAccount) balances.set(t.toAccount, (balances.get(t.toAccount) ?? 0) + t.toAmount);
   }

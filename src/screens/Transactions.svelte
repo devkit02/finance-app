@@ -60,9 +60,25 @@
     return map;
   });
 
+  // Операции будущих дат (части оплат наперёд) — отдельным блоком, ближайшие сверху.
+  const upcoming = $derived(filtered.filter((t) => t.future).reverse());
+  const past = $derived(filtered.filter((t) => !t.future));
+  let showUpcoming = $state(false);
+
+  function byDay(list: Txn[]) {
+    const out: { date: string; items: Txn[] }[] = [];
+    for (const t of list) {
+      const last = out[out.length - 1];
+      if (last && last.date === t.date) last.items.push(t);
+      else out.push({ date: t.date, items: [t] });
+    }
+    return out;
+  }
+  const upcomingGroups = $derived(showUpcoming ? byDay(upcoming) : []);
+
   const groups = $derived.by(() => {
     const out: { date: string; items: Txn[] }[] = [];
-    for (const t of filtered.slice(0, limit)) {
+    for (const t of past.slice(0, limit)) {
       const last = out[out.length - 1];
       if (last && last.date === t.date) last.items.push(t);
       else out.push({ date: t.date, items: [t] });
@@ -89,7 +105,7 @@
   $effect(() => {
     if (!sentinel) return;
     const io = new IntersectionObserver((e) => {
-      if (e[0].isIntersecting && limit < filtered.length) limit += 200;
+      if (e[0].isIntersecting && limit < past.length) limit += 200;
     }, { rootMargin: '600px' });
     io.observe(sentinel);
     return () => io.disconnect();
@@ -134,6 +150,22 @@
   {:else if filtered.length === 0}
     <p class="muted center">Ничего не найдено.</p>
   {:else}
+    {#if upcoming.length}
+      <button class="upcoming" onclick={() => (showUpcoming = !showUpcoming)}>
+        <Icon name="clock" size={16} />
+        <span>Запланировано · {upcoming.length}</span>
+        <span class="hint muted">оплачено наперёд, спишется в свой день</span>
+        <span class="chev" class:open={showUpcoming}><Icon name="down" size={16} /></span>
+      </button>
+      {#each upcomingGroups as g (g.date)}
+        <div class="day">{formatDay(g.date)}</div>
+        <div class="list card future">
+          {#each g.items as t (t.id)}
+            <TxnRow {m} {t} account={p.account} balance={running?.get(t.id)} onclick={() => ui.openEdit(t)} />
+          {/each}
+        </div>
+      {/each}
+    {/if}
     {#each groups as g (g.date)}
       <div class="day">{formatDay(g.date)}</div>
       <div class="list card">
@@ -143,7 +175,7 @@
       </div>
     {/each}
     <div bind:this={sentinel} class="sentinel">
-      {#if limit < filtered.length}<span class="muted">Загружаю ещё…</span>{:else}<span class="muted">{filtered.length} операций</span>{/if}
+      {#if limit < past.length}<span class="muted">Загружаю ещё…</span>{:else}<span class="muted">{past.length} операций</span>{/if}
     </div>
   {/if}
 </div>
@@ -206,6 +238,40 @@
   }
   .list {
     overflow: hidden;
+  }
+  .list.future {
+    opacity: 0.75;
+  }
+  .upcoming {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    width: 100%;
+    margin-top: 12px;
+    padding: 12px 14px;
+    border-radius: 14px;
+    background: var(--surface);
+    box-shadow: var(--shadow);
+    font-weight: 600;
+    text-align: left;
+    color: var(--text);
+  }
+  .upcoming .hint {
+    flex-basis: 100%;
+    order: 3;
+    font-size: 13px;
+    font-weight: 400;
+    padding-left: 24px;
+  }
+  .upcoming .chev {
+    margin-left: auto;
+    display: grid;
+    color: var(--text-3);
+    transition: transform 0.2s ease;
+  }
+  .upcoming .chev.open {
+    transform: rotate(180deg);
   }
   .list :global(.row + .row) {
     border-top: 1px solid var(--line);

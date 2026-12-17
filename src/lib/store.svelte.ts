@@ -3,6 +3,7 @@
 
 import { openDB } from 'idb';
 import * as gh from './github';
+import { localDate } from './format';
 import { buildModel, isDataPath, type Files } from './model';
 import { applyAll, applyOp, touchedIds, type Op } from './ops';
 
@@ -81,9 +82,11 @@ class AppState {
   error = $state<SyncError | null>(null);
   notices = $state<string[]>([]);
   lastSync = $state<number | null>(Number(localStorage.getItem('finance.lastSync')) || null);
+  /** Сегодняшняя дата: с её сменой операции будущих дат начинают входить в балансы. */
+  today = $state(localDate());
 
   files = $derived(applyAll(texts(this.snapshot), this.outbox));
-  model = $derived(buildModel(this.files, touchedIds(this.outbox)));
+  model = $derived(buildModel(this.files, touchedIds(this.outbox), this.today));
   configured = $derived(!!(this.settings.token && this.settings.owner && this.settings.repo && this.settings.branch));
 
   private again = false;
@@ -98,8 +101,11 @@ class AppState {
     navigator.storage?.persist?.().catch(() => {});
     window.addEventListener('online', () => this.sync());
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible' && Date.now() - this.lastAttempt > 10_000) this.sync();
+      if (document.visibilityState !== 'visible') return;
+      this.today = localDate();
+      if (Date.now() - this.lastAttempt > 10_000) this.sync();
     });
+    setInterval(() => (this.today = localDate()), 60_000);
     this.sync();
   }
 
