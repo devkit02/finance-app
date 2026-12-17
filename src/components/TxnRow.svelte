@@ -1,0 +1,129 @@
+<script lang="ts">
+  import { colors } from '../lib/colors.svelte';
+  import { formatMoney } from '../lib/format';
+  import { topCategory, type Model, type Txn } from '../lib/model';
+  import Icon from './Icon.svelte';
+
+  let {
+    m,
+    t,
+    account,
+    balance,
+    onclick,
+  }: { m: Model; t: Txn; account?: string; balance?: number; onclick: () => void } = $props();
+
+  const acc = $derived(m.accountById.get(t.account));
+  const toAcc = $derived(m.accountById.get(t.toAccount));
+  const cat = $derived(m.categoryById.get(t.category));
+  const top = $derived(topCategory(m, t.category));
+  const isTransfer = $derived(t.type === 'transfer');
+
+  const title = $derived(t.note || cat?.name || (isTransfer ? 'Перевод' : t.type === 'opening' ? 'Начальный остаток' : ''));
+
+  const subtitle = $derived.by(() => {
+    if (isTransfer) return `${acc?.name ?? t.account} ${acc?.currency ?? ''} → ${toAcc?.name ?? t.toAccount} ${toAcc?.currency ?? ''}`;
+    const parts: string[] = [];
+    if (t.note && cat) parts.push(cat.name);
+    if (!account) parts.push(acc ? `${acc.name} ${acc.currency}` : t.account);
+    if (t.counterparty) parts.push(t.counterparty);
+    return parts.join(' · ');
+  });
+
+  // Сумма с точки зрения выбранного счёта (для перевода — ушло или пришло).
+  const shown = $derived.by(() => {
+    if (isTransfer && account === t.toAccount) return { v: t.toAmount, cur: toAcc?.currency ?? '' };
+    return { v: t.amount, cur: acc?.currency ?? '' };
+  });
+  const amountClass = $derived(
+    isTransfer && !account ? 'muted' : shown.v > 0 && t.type !== 'opening' ? 'pos' : '',
+  );
+  const color = $derived(colors.of(top?.id));
+</script>
+
+<button class="row" {onclick}>
+  <span class="avatar" style:--c={isTransfer || t.type === 'opening' ? 'var(--text-3)' : color}>
+    {#if isTransfer}<Icon name="swap" size={18} />{:else if t.type === 'opening'}<Icon name="star" size={18} />{:else}{(top?.name ?? '?')[0]}{/if}
+  </span>
+  <span class="main">
+    <span class="title">{title}</span>
+    <span class="sub">{subtitle}</span>
+  </span>
+  <span class="right">
+    <span class="amount num {amountClass}">
+      {#if t.pending}<span class="pend" title="Не отправлено"><Icon name="clock" size={13} /></span>{/if}
+      {formatMoney(isTransfer && !account ? Math.abs(shown.v) : shown.v, shown.cur, { plus: !(isTransfer && !account) })}
+    </span>
+    {#if isTransfer && !account && acc?.currency !== toAcc?.currency}
+      <span class="sub num">{formatMoney(t.toAmount, toAcc?.currency ?? '')}</span>
+    {:else if balance !== undefined}
+      <span class="sub num">{formatMoney(balance, shown.cur)}</span>
+    {/if}
+  </span>
+</button>
+
+<style>
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    padding: 10px 14px;
+    text-align: left;
+    background: var(--surface);
+  }
+  .row:active {
+    background: var(--surface-2);
+  }
+  .avatar {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--c) 20%, var(--surface));
+    color: var(--text);
+    font-weight: 700;
+    font-size: 16px;
+    box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--c) 55%, transparent);
+  }
+  .main {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .title {
+    font-weight: 550;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .sub {
+    font-size: 13px;
+    color: var(--text-2);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .right {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    flex: none;
+  }
+  .amount {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-weight: 650;
+    white-space: nowrap;
+  }
+  .amount.muted {
+    color: var(--text-2);
+  }
+  .pend {
+    display: inline-grid;
+    color: var(--warn);
+  }
+</style>

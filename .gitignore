@@ -1,0 +1,8 @@
+node_modules
+dist
+dev-dist
+public/rates.json
+*.local
+.DS_Store
+.claude/settings.local.json
+.claude/

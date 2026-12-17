@@ -1,0 +1,110 @@
+// Клиент GitHub REST API для приватного репозитория с данными.
+// Читаем через Git Data API: ветка → коммит → дерево → blob'ы, которые изменились.
+// Пишем одним коммитом на действие: новое дерево, коммит, перенос ветки без force.
+// Если ветку успели сдвинуть, GitHub вернёт 422, и действие применяется к свежей версии заново.
+
+export interface RepoConf {
+  token: string;
+  owner: string;
+  repo: string;
+  branch: string;
+}
+
+export class GitHubError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+async function api<T>(conf: RepoConf, path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+  const headers: Record<string, string> = {
+    Authorization: `Bearer ${conf.token}`,
+    Accept: 'application/vnd.github+json',
+    'X-GitHub-Api-Version': '2022-11-28',
+  };
+  if (init.body !== undefined) headers['Content-Type'] = 'application/json';
+  const res = await fetch(`https://api.github.com/repos/${conf.owner}/${conf.repo}${path}`, {
+    method: init.method ?? 'GET',
+    headers,
+    body: init.body === undefined ? undefined : JSON.stringify(init.body),
+    cache: 'no-store',
+  });
+  if (!res.ok) {
+    let msg = res.statusText;
+    try {
+      msg = (await res.json()).message ?? msg;
+    } catch {
+      /* пустой ответ */
+    }
+    throw new GitHubError(res.status, msg);
+  }
+  return res.json() as Promise<T>;
+}
+
+export async function getHead(conf: RepoConf): Promise<string> {
+  const r = await api<{ object: { sha: string } }>(conf, `/git/ref/heads/${encodeURIComponent(conf.branch)}`);
+  return r.object.sha;
+}
+
+export async function getCommitTree(conf: RepoConf, commit: string): Promise<string> {
+  const r = await api<{ tree: { sha: string } }>(conf, `/git/commits/${commit}`);
+  return r.tree.sha;
+}
+
+export interface TreeEntry {
+  path: string;
+  type: string;
+  sha: string;
+}
+
+export async function getTree(conf: RepoConf, tree: string): Promise<TreeEntry[]> {
+  const r = await api<{ tree: TreeEntry[]; truncated: boolean }>(conf, `/git/trees/${tree}?recursive=1`);
+  return r.tree;
+}
+
+export async function getBlobText(conf: RepoConf, sha: string): Promise<string> {
+  const r = await api<{ content: string; encoding: string }>(conf, `/git/blobs/${sha}`);
+  if (r.encoding !== 'base64') return r.content;
+  const bin = atob(r.content.replace(/\s/g, ''));
+  const bytes = Uint8Array.from(bin, (ch) => ch.charCodeAt(0));
+  return new TextDecoder().decode(bytes);
+}
+
+export async function createTree(conf: RepoConf, baseTree: string, files: { path: string; content: string }[]): Promise<string> {
+  const r = await api<{ sha: string }>(conf, '/git/trees', {
+    method: 'POST',
+    body: {
+      base_tree: baseTree,
+      tree: files.map((f) => ({ path: f.path, mode: '100644', type: 'blob', content: f.content })),
+    },
+  });
+  return r.sha;
+}
+
+export async function createCommit(conf: RepoConf, message: string, tree: string, parent: string): Promise<string> {
+  const r = await api<{ sha: string }>(conf, '/git/commits', {
+    method: 'POST',
+    body: { message, tree, parents: [parent] },
+  });
+  return r.sha;
+}
+
+export async function updateRef(conf: RepoConf, sha: string): Promise<void> {
+  await api(conf, `/git/refs/heads/${encodeURIComponent(conf.branch)}`, {
+    method: 'PATCH',
+    body: { sha, force: false },
+  });
+}
+
+/** sha git-объекта blob для текста: так проверяем, какие файлы изменились, не скачивая их. */
+export async function blobSha(text: string): Promise<string> {
+  const body = new TextEncoder().encode(text);
+  const head = new TextEncoder().encode(`blob ${body.length}\0`);
+  const all = new Uint8Array(head.length + body.length);
+  all.set(head);
+  all.set(body, head.length);
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-1', all));
+  return Array.from(hash, (b) => b.toString(16).padStart(2, '0')).join('');
+}

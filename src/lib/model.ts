@@ -1,0 +1,237 @@
+// Модель данных из CSV-файлов репозитория finance-data. Формат описан в его README.
+// Названия счетов, категорий и тегов приходят только из данных, в коде их нет.
+
+import { readTable, type Row, type Table } from './csv';
+import { parseCents } from './format';
+
+export type Files = Record<string, string>;
+
+export const ACCOUNTS_PATH = 'accounts.csv';
+export const CATEGORIES_PATH = 'categories.csv';
+export const TAGS_PATH = 'tags.csv';
+export const TXN_DIR = 'transactions/';
+export const TXN_COLUMNS = [
+  'id', 'date', 'time', 'type', 'account', 'amount', 'category',
+  'to_account', 'to_amount', 'counterparty', 'note', 'tags',
+];
+
+export function isDataPath(path: string): boolean {
+  return path === ACCOUNTS_PATH || path === CATEGORIES_PATH || path === TAGS_PATH || isTxnPath(path);
+}
+
+export function isTxnPath(path: string): boolean {
+  return /^transactions\/\d{4}\.csv$/.test(path);
+}
+
+export function txnPath(date: string): string {
+  return `${TXN_DIR}${date.slice(0, 4)}.csv`;
+}
+
+export type AccountKind = 'bank' | 'cash' | 'savings' | 'investment' | 'debt' | string;
+export type TxnType = 'expense' | 'income' | 'transfer' | 'opening';
+
+export interface Account {
+  id: string;
+  name: string;
+  currency: string;
+  kind: AccountKind;
+  archived: boolean;
+  note: string;
+  index: number;
+}
+
+export interface Category {
+  id: string;
+  name: string;
+  type: 'expense' | 'income';
+  archived: boolean;
+  rule: string;
+  parentId: string | null;
+  children: string[];
+  index: number;
+}
+
+export interface Tag {
+  id: string;
+  name: string;
+  archived: boolean;
+  description: string;
+}
+
+export interface Txn {
+  id: string;
+  date: string;
+  time: string;
+  type: TxnType;
+  account: string;
+  amount: number;
+  category: string;
+  toAccount: string;
+  toAmount: number;
+  counterparty: string;
+  note: string;
+  tags: string[];
+  row: Row;
+  /** Изменение ещё не отправлено в репозиторий. */
+  pending: boolean;
+  /** Порядковый номер в общей хронологии. */
+  seq: number;
+}
+
+export interface Model {
+  accounts: Account[];
+  accountById: Map<string, Account>;
+  categories: Category[];
+  categoryById: Map<string, Category>;
+  tags: Tag[];
+  tagById: Map<string, Tag>;
+  /** Все транзакции от старых к новым. */
+  txns: Txn[];
+  txnById: Map<string, Txn>;
+  balances: Map<string, number>;
+  txnHeader: string[];
+}
+
+const tableCache = new Map<string, { text: string; table: Table }>();
+
+/** Разбор файла с запоминанием: один и тот же текст не разбирается повторно. */
+export function table(path: string, text: string): Table {
+  const hit = tableCache.get(path);
+  if (hit && hit.text === text) return hit.table;
+  const t = readTable(text);
+  tableCache.set(path, { text, table: t });
+  return t;
+}
+
+export function txnPaths(files: Files): string[] {
+  return Object.keys(files).filter(isTxnPath).sort();
+}
+
+export function buildModel(files: Files, pendingIds: Set<string>): Model {
+  const accounts: Account[] = [];
+  if (files[ACCOUNTS_PATH]) {
+    table(ACCOUNTS_PATH, files[ACCOUNTS_PATH]).rows.forEach(({ values: r }, index) => {
+      accounts.push({
+        id: r.id,
+        name: r.name,
+        currency: r.currency,
+        kind: r.kind,
+        archived: r.status === 'archived',
+        note: r.note,
+        index,
+      });
+    });
+  }
+  const categories: Category[] = [];
+  const categoryById = new Map<string, Category>();
+  if (files[CATEGORIES_PATH]) {
+    table(CATEGORIES_PATH, files[CATEGORIES_PATH]).rows.forEach(({ values: r }, index) => {
+      const dot = r.id.lastIndexOf('.');
+      const c: Category = {
+        id: r.id,
+        name: r.name,
+        type: r.type === 'income' ? 'income' : 'expense',
+        archived: r.status === 'archived',
+        rule: r.rule,
+        parentId: dot > 0 ? r.id.slice(0, dot) : null,
+        children: [],
+        index,
+      };
+      categories.push(c);
+      categoryById.set(c.id, c);
+    });
+    for (const c of categories) {
+      if (c.parentId) categoryById.get(c.parentId)?.children.push(c.id);
+    }
+  }
+  const tags: Tag[] = [];
+  if (files[TAGS_PATH]) {
+    for (const { values: r } of table(TAGS_PATH, files[TAGS_PATH]).rows) {
+      tags.push({ id: r.id, name: r.name, archived: r.status === 'archived', description: r.description });
+    }
+  }
+
+  const txns: Txn[] = [];
+  let txnHeader = TXN_COLUMNS;
+  for (const path of txnPaths(files)) {
+    const t = table(path, files[path]);
+    if (t.header.length) txnHeader = t.header;
+    for (const { values: r } of t.rows) {
+      txns.push({
+        id: r.id,
+        date: r.date,
+        time: r.time,
+        type: r.type as TxnType,
+        account: r.account,
+        amount: parseCents(r.amount),
+        category: r.category,
+        toAccount: r.to_account,
+        toAmount: parseCents(r.to_amount),
+        counterparty: r.counterparty,
+        note: r.note,
+        tags: r.tags ? r.tags.split(';').filter(Boolean) : [],
+        row: r,
+        pending: pendingIds.has(r.id),
+        seq: 0,
+      });
+    }
+  }
+  // Файлы уже упорядочены, но сортировка страхует от ручных правок не по порядку.
+  txns.sort((a, b) => (a.date === b.date ? (a.time < b.time ? -1 : a.time > b.time ? 1 : 0) : a.date < b.date ? -1 : 1));
+  txns.forEach((t, i) => (t.seq = i));
+
+  const balances = new Map<string, number>();
+  for (const a of accounts) balances.set(a.id, 0);
+  for (const t of txns) {
+    balances.set(t.account, (balances.get(t.account) ?? 0) + t.amount);
+    if (t.toAccount) balances.set(t.toAccount, (balances.get(t.toAccount) ?? 0) + t.toAmount);
+  }
+
+  return {
+    accounts,
+    accountById: new Map(accounts.map((a) => [a.id, a])),
+    categories,
+    categoryById,
+    tags,
+    tagById: new Map(tags.map((t) => [t.id, t])),
+    txns,
+    txnById: new Map(txns.map((t) => [t.id, t])),
+    balances,
+    txnHeader,
+  };
+}
+
+/** Конечные категории, куда можно записывать. */
+export function isLeaf(c: Category): boolean {
+  return c.children.length === 0;
+}
+
+/** Путь категории для показа: «Еда → Продукты». */
+export function categoryLabel(m: Model, id: string, sep = ' → '): string {
+  const c = m.categoryById.get(id);
+  if (!c) return id;
+  const p = c.parentId ? m.categoryById.get(c.parentId) : undefined;
+  return p ? p.name + sep + c.name : c.name;
+}
+
+/** Верхняя категория (группа) для конечной. */
+export function topCategory(m: Model, id: string): Category | undefined {
+  let c = m.categoryById.get(id);
+  while (c?.parentId) {
+    const p = m.categoryById.get(c.parentId);
+    if (!p) break;
+    c = p;
+  }
+  return c;
+}
+
+const ID_ALPHABET = 'abcdefghijklmnopqrstuvwxyz234567';
+
+export function newTxnId(taken: (id: string) => boolean): string {
+  for (;;) {
+    const bytes = crypto.getRandomValues(new Uint8Array(8));
+    let id = '';
+    for (const b of bytes) id += ID_ALPHABET[b & 31];
+    if (!taken(id)) return id;
+  }
+}

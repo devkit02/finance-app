@@ -1,0 +1,531 @@
+<script lang="ts">
+  // Форма операции. Счёт по умолчанию не выбирается: его всегда указывают явно.
+  // Поля, заполненные из текста, помечены звёздочкой; обязательные пустые подсвечены.
+
+  import { colors } from '../lib/colors.svelte';
+  import type { Row } from '../lib/csv';
+  import { describeRow } from '../lib/describe';
+  import { centsToInput, centsToStr, currencySymbol, parseUserAmount } from '../lib/format';
+  import { categoryLabel, isLeaf, newTxnId, topCategory, type Account, type Txn } from '../lib/model';
+  import type { Draft } from '../lib/smart';
+  import { app } from '../lib/store.svelte';
+  import { ui } from '../lib/ui.svelte';
+  import { untrack } from 'svelte';
+  import CategoryPicker from './CategoryPicker.svelte';
+  import Icon from './Icon.svelte';
+
+  let { draft, txn, onpicking }: { draft?: Draft; txn?: Txn; onpicking?: (on: boolean) => void } = $props();
+
+  const m = $derived(app.model);
+  type FType = 'expense' | 'income' | 'transfer';
+
+  // Начальные значения берутся один раз при открытии формы.
+  const init = untrack(() => {
+    if (txn) {
+      return {
+        type: (txn.type === 'opening' ? 'expense' : txn.type) as FType,
+        amount: centsToInput(txn.amount),
+        flip: txn.type === 'expense' ? txn.amount > 0 : txn.type === 'income' ? txn.amount < 0 : false,
+        account: txn.account as string | null,
+        toAccount: (txn.toAccount || null) as string | null,
+        toAmount: txn.toAccount ? centsToInput(txn.toAmount) : '',
+        category: (txn.category || null) as string | null,
+        date: txn.date,
+        time: txn.time,
+        note: txn.note,
+        counterparty: txn.counterparty,
+        tags: [...txn.tags],
+        auto: new Set<string>(),
+        suggestions: [] as string[],
+      };
+    }
+    const d = draft!;
+    return {
+      type: d.type as FType,
+      amount: d.amount != null ? centsToInput(d.amount) : '',
+      flip: d.refund,
+      account: d.account,
+      toAccount: d.toAccount,
+      toAmount: d.toAmount != null ? centsToInput(d.toAmount) : '',
+      category: d.category,
+      date: d.date,
+      time: d.time,
+      note: d.note,
+      counterparty: '',
+      tags: [] as string[],
+      auto: d.auto,
+      suggestions: d.suggestions,
+    };
+  });
+
+  let type = $state<FType>(init.type);
+  let amountStr = $state(init.amount);
+  let flip = $state(init.flip);
+  let account = $state<string | null>(init.account);
+  let toAccount = $state<string | null>(init.toAccount);
+  let toAmountStr = $state(init.toAmount);
+  let category = $state<string | null>(init.category);
+  let date = $state(init.date);
+  let time = $state(init.time);
+  let note = $state(init.note);
+  let counterparty = $state(init.counterparty);
+  let tags = $state<string[]>(init.tags);
+  let auto = $state(new Set(init.auto));
+  let tried = $state(init.auto.size > 0);
+  let picking = $state(false);
+  let showMore = $state(!!(init.counterparty || init.tags.length));
+
+  $effect(() => onpicking?.(picking));
+
+  const amount = $derived(parseUserAmount(amountStr));
+  const toAmount = $derived(parseUserAmount(toAmountStr));
+  const acc = $derived(account ? m.accountById.get(account) : undefined);
+  const toAcc = $derived(toAccount ? m.accountById.get(toAccount) : undefined);
+  const sameCurrency = $derived(!acc || !toAcc || acc.currency === toAcc.currency);
+
+  function usable(a: Account, forTransfer: boolean, current: string | null) {
+    if (a.id === current) return true;
+    if (a.archived) return false;
+    return forTransfer || a.kind !== 'debt';
+  }
+  const accountsFor = (forTransfer: boolean, current: string | null) =>
+    m.accounts.filter((a) => usable(a, forTransfer, current)).sort((a, b) => Number(a.kind === 'debt') - Number(b.kind === 'debt') || a.index - b.index);
+
+  // При смене типа: категория должна подходить по типу.
+  function setType(t: FType) {
+    if (t === type) return;
+    type = t;
+    flip = false;
+    const c = category ? m.categoryById.get(category) : undefined;
+    if (t === 'transfer' || (c && c.type !== t)) category = null;
+    if (t !== 'transfer' && acc?.kind === 'debt') account = null;
+  }
+
+  const catOk = $derived.by(() => {
+    if (type === 'transfer') return true;
+    const c = category ? m.categoryById.get(category) : undefined;
+    return !!c && isLeaf(c) && c.type === type;
+  });
+
+  const missing = $derived({
+    amount: !amount,
+    account: !account,
+    toAccount: type === 'transfer' && (!toAccount || toAccount === account),
+    toAmount: type === 'transfer' && !sameCurrency && !toAmount,
+    category: !catOk,
+    date: !/^\d{4}-\d{2}-\d{2}$/.test(date),
+    time: !/^\d{2}:\d{2}$/.test(time),
+  });
+  const valid = $derived(!Object.values(missing).some(Boolean));
+
+  const rateText = $derived.by(() => {
+    if (type !== 'transfer' || sameCurrency || !amount || !toAmount || !acc || !toAcc) return '';
+    const r = toAmount / amount;
+    return r >= 1
+      ? `1 ${currencySymbol(acc.currency)} = ${r.toFixed(4).replace(/\.?0+$/, '')} ${currencySymbol(toAcc.currency)}`
+      : `1 ${currencySymbol(toAcc.currency)} = ${(1 / r).toFixed(4).replace(/\.?0+$/, '')} ${currencySymbol(acc.currency)}`;
+  });
+
+  function buildRow(id: string): Row {
+    const a = amount!;
+    const signed = type === 'transfer' ? -a : type === 'expense' ? (flip ? a : -a) : flip ? -a : a;
+    return {
+      id,
+      date,
+      time,
+      type,
+      account: account!,
+      amount: centsToStr(signed),
+      category: type === 'transfer' ? '' : category!,
+      to_account: type === 'transfer' ? toAccount! : '',
+      to_amount: type === 'transfer' ? centsToStr(sameCurrency ? a : toAmount!) : '',
+      counterparty: counterparty.trim(),
+      note: note.trim(),
+      tags: tags.join(';'),
+    };
+  }
+
+  function submit() {
+    if (!valid) {
+      tried = true;
+      ui.flash('Заполните подсвеченные поля');
+      return;
+    }
+    if (txn) {
+      const row = buildRow(txn.id);
+      const changes: Row = {};
+      for (const [k, v] of Object.entries(row)) if ((txn.row[k] ?? '') !== v) changes[k] = v;
+      if (Object.keys(changes).length === 0) {
+        ui.close();
+        return;
+      }
+      app.enqueue({
+        kind: 'edit',
+        opId: crypto.randomUUID(),
+        createdAt: Date.now(),
+        message: 'Правка: ' + describeRow(m, row),
+        id: txn.id,
+        changes,
+      });
+      ui.flash('Сохранено');
+    } else {
+      const row = buildRow(newTxnId((id) => m.txnById.has(id)));
+      app.enqueue({ kind: 'add', opId: crypto.randomUUID(), createdAt: Date.now(), message: describeRow(m, row), row });
+      ui.flash('Добавлено');
+    }
+    ui.close();
+  }
+
+  function remove() {
+    if (!txn) return;
+    if (!confirm('Удалить операцию? Её можно будет вернуть только из истории репозитория.')) return;
+    app.enqueue({
+      kind: 'delete',
+      opId: crypto.randomUUID(),
+      createdAt: Date.now(),
+      message: 'Удаление: ' + describeRow(m, txn.row),
+      id: txn.id,
+    });
+    ui.flash('Удалено');
+    ui.close();
+  }
+
+  function toggleTag(id: string) {
+    tags = tags.includes(id) ? tags.filter((t) => t !== id) : [...tags, id];
+  }
+
+  const visibleTags = $derived(m.tags.filter((t) => !t.archived || tags.includes(t.id)));
+  const suggestions = $derived(
+    init.suggestions.filter((id) => id !== category && m.categoryById.get(id)?.type === type).slice(0, 3),
+  );
+
+  function untouch(field: string) {
+    if (auto.has(field)) {
+      auto.delete(field);
+      auto = new Set(auto);
+    }
+  }
+
+  export function save() {
+    submit();
+  }
+  export function canDelete() {
+    return !!txn;
+  }
+  export function del() {
+    remove();
+  }
+</script>
+
+{#snippet accountChips(current: string | null, set: (id: string) => void, forTransfer: boolean, exclude: string | null)}
+  <div class="chips">
+    {#each accountsFor(forTransfer, current) as a (a.id)}
+      {#if a.id !== exclude}
+        <button class="chip" class:on={a.id === current} onclick={() => set(a.id)}>
+          {a.name}
+          <span class="sym">{currencySymbol(a.currency)}</span>
+        </button>
+      {/if}
+    {/each}
+  </div>
+{/snippet}
+
+{#snippet mark(field: string)}
+  {#if auto.has(field)}<span class="auto" title="Заполнено из текста"><Icon name="sparkle" size={13} /></span>{/if}
+{/snippet}
+
+{#if picking}
+  <CategoryPicker
+    {m}
+    type={type === 'income' ? 'income' : 'expense'}
+    selected={category}
+    onpick={(id) => {
+      category = id;
+      untouch('category');
+      picking = false;
+    }}
+    onback={() => (picking = false)} />
+{:else}
+  <div class="form">
+    {#if txn?.type === 'opening'}
+      <p class="muted">Это начальный остаток счёта. Его можно удалить, а менять лучше прямо в файле.</p>
+    {:else}
+      <div class="seg" role="tablist">
+        {#each [['expense', 'Расход'], ['income', 'Доход'], ['transfer', 'Перевод']] as [k, label] (k)}
+          <button role="tab" aria-selected={type === k} class:on={type === k} onclick={() => setType(k as FType)}>{label}</button>
+        {/each}
+      </div>
+
+      <div class="amount-box" class:missing={tried && missing.amount} class:filled={auto.has('amount')}>
+        <span class="sign">{type === 'transfer' ? '' : (type === 'expense') !== flip ? '−' : '+'}</span>
+        <input
+          class="amount num"
+          inputmode="decimal"
+          placeholder="0"
+          bind:value={amountStr}
+          oninput={() => untouch('amount')}
+          aria-label="Сумма" />
+        <span class="cur">{acc ? currencySymbol(acc.currency) : ''}</span>
+        {@render mark('amount')}
+      </div>
+      {#if type === 'expense'}
+        <div class="flip-row">
+          <button class="chip" class:on={flip} onclick={() => (flip = !flip)}>
+            <Icon name="undo" size={16} /> Возврат
+          </button>
+          <span class="hint muted">
+            {flip ? 'Деньги вернулись: возврат покупки, чья-то доля, кешбек, продажа вещи' : ''}
+          </span>
+        </div>
+      {:else if type === 'income' && flip}
+        <div class="flip-row">
+          <button class="chip on" onclick={() => (flip = false)}>Минус</button>
+        </div>
+      {/if}
+
+      <div class="block" class:missing={tried && missing.account}>
+        <span class="label">{type === 'transfer' ? 'Откуда' : 'Счёт'} {@render mark('account')}</span>
+        {@render accountChips(account, (id) => ((account = id), untouch('account')), type === 'transfer', null)}
+      </div>
+
+      {#if type === 'transfer'}
+        <div class="block" class:missing={tried && missing.toAccount}>
+          <span class="label">Куда {@render mark('toAccount')}</span>
+          {@render accountChips(toAccount, (id) => ((toAccount = id), untouch('toAccount')), true, account)}
+        </div>
+        {#if !sameCurrency}
+          <div class="block" class:missing={tried && missing.toAmount}>
+            <span class="label">Зачислено, {toAcc ? currencySymbol(toAcc.currency) : ''} {@render mark('toAmount')}</span>
+            <input class="field num" inputmode="decimal" placeholder="0" bind:value={toAmountStr} />
+            {#if rateText}<span class="hint muted">Курс: {rateText}</span>{/if}
+          </div>
+        {/if}
+      {:else}
+        <div class="block" class:missing={tried && missing.category}>
+          <span class="label">Категория {@render mark('category')}</span>
+          <button class="field picker-btn" class:filled={auto.has('category')} onclick={() => (picking = true)}>
+            {#if category && m.categoryById.get(category)}
+              <span class="sw" style:background={colors.of(topCategory(m, category)?.id)}></span>
+              <span>{categoryLabel(m, category)}</span>
+            {:else}
+              <span class="muted">Выберите категорию</span>
+            {/if}
+            <span class="chev"><Icon name="right" size={18} /></span>
+          </button>
+          {#if suggestions.length}
+            <div class="chips sugg">
+              <span class="muted small">Похоже на:</span>
+              {#each suggestions as id (id)}
+                <button class="chip" onclick={() => ((category = id), untouch('category'))}>{m.categoryById.get(id)?.name}</button>
+              {/each}
+            </div>
+          {/if}
+        </div>
+      {/if}
+
+      <div class="block">
+        <span class="label">Описание {@render mark('note')}</span>
+        <input class="field" placeholder="Что это было" bind:value={note} enterkeyhint="done" />
+      </div>
+
+      <div class="row2">
+        <div class="block" class:missing={tried && missing.date}>
+          <span class="label">Дата {@render mark('date')}</span>
+          <input class="field" type="date" bind:value={date} />
+        </div>
+        <div class="block" class:missing={tried && missing.time}>
+          <span class="label">Время</span>
+          <input class="field" type="time" bind:value={time} />
+        </div>
+      </div>
+
+      {#if showMore}
+        <div class="block">
+          <span class="label">С кем</span>
+          <input class="field" placeholder="Человек, магазин, работодатель" bind:value={counterparty} />
+        </div>
+        {#if visibleTags.length}
+          <div class="block">
+            <span class="label">Теги</span>
+            <div class="chips">
+              {#each visibleTags as t (t.id)}
+                <button class="chip" class:on={tags.includes(t.id)} onclick={() => toggleTag(t.id)}>#{t.name}</button>
+              {/each}
+            </div>
+          </div>
+        {/if}
+      {:else}
+        <button class="more" onclick={() => (showMore = true)}>С кем, теги <Icon name="down" size={16} /></button>
+      {/if}
+
+      {#if txn?.pending}
+        <p class="muted small">Изменения этой операции ещё не отправлены.</p>
+      {/if}
+    {/if}
+  </div>
+{/if}
+
+<style>
+  .form {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .seg {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    padding: 3px;
+    border-radius: 12px;
+    background: var(--surface-3);
+  }
+  .seg button {
+    height: 36px;
+    border-radius: 9px;
+    font-weight: 600;
+    font-size: 15px;
+    color: var(--text-2);
+  }
+  .seg button.on {
+    background: var(--surface);
+    color: var(--text);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+  }
+  .amount-box {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 10px 16px;
+    border-radius: var(--radius);
+    background: var(--surface);
+    border: 1.5px solid transparent;
+  }
+  .sign {
+    font-size: 34px;
+    font-weight: 600;
+    color: var(--text-2);
+    width: 20px;
+  }
+  .amount {
+    flex: 1;
+    min-width: 0;
+    border: none;
+    outline: none;
+    background: none;
+    font-size: 40px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    padding: 0;
+  }
+  .amount-box .cur {
+    font-size: 28px;
+    font-weight: 600;
+    color: var(--text-2);
+  }
+  .amount-box .auto {
+    position: absolute;
+    top: 8px;
+    right: 10px;
+  }
+  .flip-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: -4px;
+  }
+  .hint {
+    font-size: 13px;
+  }
+  .block {
+    display: flex;
+    flex-direction: column;
+    border-radius: 14px;
+    padding: 2px;
+    margin: -2px;
+    transition: background 0.2s ease;
+  }
+  .block.missing,
+  .amount-box.missing {
+    background: var(--warn-soft);
+    box-shadow: 0 0 0 1.5px var(--warn-line);
+  }
+  .block.missing .label {
+    color: var(--warn);
+  }
+  .label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .auto {
+    display: inline-grid;
+    color: var(--accent);
+  }
+  .filled {
+    background: color-mix(in srgb, var(--accent) 7%, var(--surface));
+  }
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .chips .chip {
+    background: var(--surface);
+    box-shadow: var(--shadow);
+  }
+  .chips .chip.on {
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+  .sym {
+    opacity: 0.6;
+  }
+  .sugg {
+    align-items: center;
+    margin-top: 8px;
+  }
+  .small {
+    font-size: 13px;
+    margin: 0;
+  }
+  .picker-btn {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    text-align: left;
+    background: var(--surface);
+  }
+  .picker-btn .chev {
+    margin-left: auto;
+    color: var(--text-3);
+    display: grid;
+  }
+  .sw {
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+    flex: none;
+  }
+  .field {
+    background: var(--surface);
+  }
+  .row2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .row2 .field {
+    min-width: 0;
+    -webkit-appearance: none;
+    appearance: none;
+  }
+  .more {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    align-self: flex-start;
+    color: var(--accent);
+    font-weight: 600;
+    padding: 4px 2px;
+  }
+</style>

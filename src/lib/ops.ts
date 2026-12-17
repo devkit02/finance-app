@@ -1,0 +1,128 @@
+// Очередь хранит не копии файлов, а действия над строками по id. Перед отправкой действие
+// применяется к свежей версии файла, поэтому чужие правки (руками, ИИ, скриптом) не затираются.
+// Повторное применение безопасно: добавление с уже существующим id и удаление отсутствующей
+// строки ничего не меняют.
+
+import { insertLine, removeRange, replaceRange, rowLine, type Row } from './csv';
+import { ACCOUNTS_PATH, TXN_COLUMNS, table, txnPath, txnPaths, type Files } from './model';
+
+interface OpBase {
+  opId: string;
+  createdAt: number;
+  /** Сообщение коммита. */
+  message: string;
+}
+
+export type Op =
+  | (OpBase & { kind: 'add'; row: Row })
+  | (OpBase & { kind: 'edit'; id: string; changes: Row })
+  | (OpBase & { kind: 'delete'; id: string })
+  | (OpBase & { kind: 'reorderAccounts'; order: string[] });
+
+export type ApplyResult =
+  | { status: 'ok'; files: Files; changed: string[] }
+  | { status: 'noop' }
+  | { status: 'conflict'; reason: string };
+
+function findTxn(files: Files, id: string): { path: string; start: number; end: number; values: Row } | null {
+  for (const path of txnPaths(files)) {
+    for (const r of table(path, files[path]).rows) {
+      if (r.values.id === id) return { path, start: r.start, end: r.end, values: r.values };
+    }
+  }
+  return null;
+}
+
+function headerFor(files: Files): string[] {
+  for (const path of txnPaths(files).reverse()) {
+    const h = table(path, files[path]).header;
+    if (h.length) return h;
+  }
+  return TXN_COLUMNS;
+}
+
+/** Вставка по дате и времени: после последней строки, которая не позже новой. */
+function insertSorted(text: string, path: string, header: string[], row: Row): string {
+  if (!text) text = header.join(',') + '\n';
+  const t = table(path, text);
+  const key = row.date + ' ' + row.time;
+  let offset = t.bodyStart;
+  for (let i = t.rows.length - 1; i >= 0; i--) {
+    const v = t.rows[i].values;
+    if (v.date + ' ' + v.time <= key) {
+      offset = t.rows[i].end;
+      break;
+    }
+  }
+  return insertLine(text, offset, rowLine(t.header.length ? t.header : header, row));
+}
+
+function finish(before: Files, after: Files): ApplyResult {
+  const changed = Object.keys(after).filter((p) => after[p] !== before[p]);
+  return changed.length ? { status: 'ok', files: after, changed } : { status: 'noop' };
+}
+
+export function applyOp(files: Files, op: Op): ApplyResult {
+  switch (op.kind) {
+    case 'add': {
+      if (findTxn(files, op.row.id)) return { status: 'noop' };
+      const path = txnPath(op.row.date);
+      const out = { ...files, [path]: insertSorted(files[path] ?? '', path, headerFor(files), op.row) };
+      return finish(files, out);
+    }
+    case 'edit': {
+      const found = findTxn(files, op.id);
+      if (!found) return { status: 'conflict', reason: 'операция уже удалена в репозитории' };
+      const merged: Row = { ...found.values, ...op.changes, id: op.id };
+      const header = table(found.path, files[found.path]).header;
+      const newPath = txnPath(merged.date);
+      const moved = merged.date !== found.values.date || merged.time !== found.values.time;
+      if (!moved) {
+        const text = replaceRange(files[found.path], found.start, found.end, rowLine(header, merged));
+        return finish(files, { ...files, [found.path]: text });
+      }
+      const out = { ...files, [found.path]: removeRange(files[found.path], found.start, found.end) };
+      out[newPath] = insertSorted(out[newPath] ?? '', newPath, header, merged);
+      return finish(files, out);
+    }
+    case 'delete': {
+      const found = findTxn(files, op.id);
+      if (!found) return { status: 'noop' };
+      return finish(files, { ...files, [found.path]: removeRange(files[found.path], found.start, found.end) });
+    }
+    case 'reorderAccounts': {
+      const text = files[ACCOUNTS_PATH];
+      if (!text) return { status: 'conflict', reason: 'нет accounts.csv' };
+      const t = table(ACCOUNTS_PATH, text);
+      const rank = new Map(op.order.map((id, i) => [id, i]));
+      const rows = t.rows.map((r, i) => ({ r, key: rank.has(r.values.id) ? rank.get(r.values.id)! : op.order.length + i }));
+      rows.sort((a, b) => a.key - b.key);
+      let out = text.slice(0, t.bodyStart);
+      if (out && !out.endsWith('\n')) out += '\n';
+      for (const { r } of rows) {
+        const line = text.slice(r.start, r.end);
+        out += line.endsWith('\n') ? line : line + '\n';
+      }
+      return finish(files, { ...files, [ACCOUNTS_PATH]: out });
+    }
+  }
+}
+
+/** Применить очередь к снимку для показа. Конфликтные и пустые действия пропускаются. */
+export function applyAll(files: Files, ops: Op[]): Files {
+  let cur = files;
+  for (const op of ops) {
+    const r = applyOp(cur, op);
+    if (r.status === 'ok') cur = r.files;
+  }
+  return cur;
+}
+
+export function touchedIds(ops: Op[]): Set<string> {
+  const s = new Set<string>();
+  for (const op of ops) {
+    if (op.kind === 'add') s.add(op.row.id);
+    else if (op.kind === 'edit') s.add(op.id);
+  }
+  return s;
+}
