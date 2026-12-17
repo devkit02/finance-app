@@ -271,7 +271,7 @@
       <div class="section-title">Капитал</div>
       <div class="card block">
         <LineChart points={worth} currency={cur} />
-        <p class="sub muted">Сумма всех счетов, включая долги мне и вложенное в брокера, по курсу НБУ на середину месяца.</p>
+        <p class="sub muted">Сумма счетов, включая долги мне и вложенное в брокера, по курсу НБУ на середину месяца. Оплаченное наперёд не входит.</p>
       </div>
     {/if}
   {/if}

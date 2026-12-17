@@ -159,7 +159,8 @@ export function topExpenses(txns: Txn[], val: Val, n: number): { t: Txn; v: numb
     .slice(0, n);
 }
 
-/** Капитал по месяцам: сумма балансов всех счетов на конец месяца по курсу того дня. */
+/** Капитал по месяцам: сумма балансов на конец месяца по курсу того дня.
+ *  Оплаченное наперёд не входит: эти деньги уже потрачены. Долги мне и вложенное в брокера входят. */
 export function netWorthSeries(m: Model, convert: (cents: number, cur: string, date: string) => number | null, months: string[]): { month: string; value: number }[] {
   const bal = new Map<string, number>();
   const out: { month: string; value: number }[] = [];
@@ -169,13 +170,14 @@ export function netWorthSeries(m: Model, convert: (cents: number, cur: string, d
     const end = month + '-31';
     while (i < txns.length && txns[i].date <= end) {
       const t = txns[i++];
+      if (t.future) continue;
       bal.set(t.account, (bal.get(t.account) ?? 0) + t.amount);
       if (t.toAccount) bal.set(t.toAccount, (bal.get(t.toAccount) ?? 0) + t.toAmount);
     }
     let sum = 0;
     for (const [id, cents] of bal) {
       const a = m.accountById.get(id);
-      if (!a || !cents) continue;
+      if (!a || !cents || a.kind === 'prepaid') continue;
       sum += convert(cents, a.currency, month + '-15') ?? 0;
     }
     out.push({ month, value: sum });
