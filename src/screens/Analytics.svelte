@@ -1,5 +1,6 @@
 <script lang="ts">
   import Donut from '../components/Donut.svelte';
+  import FilterButton from '../components/FilterButton.svelte';
   import Header from '../components/Header.svelte';
   import Icon from '../components/Icon.svelte';
   import NoData from '../components/NoData.svelte';
@@ -129,10 +130,7 @@
 <Header title="Аналитика">
   {#snippet actions()}
     {#if app.snapshot}
-      <button class="filter-btn" class:on={scopeChips.length > 0} onclick={() => (sheetOpen = true)} aria-label="Что считать">
-        <Icon name="filter" size={20} />
-        {#if scopeChips.length}<span class="badge">{scopeChips.length}</span>{/if}
-      </button>
+      <FilterButton count={scopeChips.length} label="Что считать" onclick={() => (sheetOpen = true)} />
     {/if}
   {/snippet}
 </Header>
@@ -304,33 +302,6 @@
   .schips .x {
     display: grid;
     color: var(--text-3);
-  }
-  .filter-btn {
-    position: relative;
-    display: grid;
-    place-items: center;
-    width: 40px;
-    height: 40px;
-    border-radius: 50%;
-    color: var(--accent);
-  }
-  .filter-btn.on {
-    background: var(--accent-soft);
-  }
-  .badge {
-    position: absolute;
-    top: 2px;
-    right: 0;
-    min-width: 17px;
-    height: 17px;
-    padding: 0 4px;
-    border-radius: 9px;
-    background: var(--accent);
-    color: var(--on-accent);
-    font-size: 11px;
-    font-weight: 700;
-    line-height: 17px;
-    text-align: center;
   }
   .tiles {
     display: grid;

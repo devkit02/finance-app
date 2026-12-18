@@ -1,4 +1,5 @@
 <script lang="ts">
+  import FilterButton from '../components/FilterButton.svelte';
   import FilterSheet from '../components/FilterSheet.svelte';
   import Header from '../components/Header.svelte';
   import Icon from '../components/Icon.svelte';
@@ -85,15 +86,7 @@
   }
   const upcomingGroups = $derived(showUpcoming ? byDay(upcoming) : []);
 
-  const groups = $derived.by(() => {
-    const out: { date: string; items: Txn[] }[] = [];
-    for (const t of past.slice(0, limit)) {
-      const last = out[out.length - 1];
-      if (last && last.date === t.date) last.items.push(t);
-      else out.push({ date: t.date, items: [t] });
-    }
-    return out;
-  });
+  const groups = $derived(byDay(past.slice(0, limit)));
 
   let sentinel = $state<HTMLElement>();
   $effect(() => {
@@ -117,10 +110,7 @@
 <Header {title} back={account ? '#/accounts' : undefined}>
   {#snippet actions()}
     {#if app.snapshot}
-      <button class="filter-btn" class:on={chips.length > 0} onclick={() => (filterOpen = true)} aria-label="Фильтр">
-        <Icon name="filter" size={20} />
-        {#if chips.length}<span class="badge">{chips.length}</span>{/if}
-      </button>
+      <FilterButton count={chips.length} label="Фильтр" onclick={() => (filterOpen = true)} />
     {/if}
   {/snippet}
 </Header>
@@ -222,33 +212,6 @@
   .note {
     font-size: 13px;
     margin-top: 4px;
-  }
-  .filter-btn {
-    position: relative;
-    display: grid;
-    place-items: center;
-    width: 40px;
-    height: 40px;
-    border-radius: 50%;
-    color: var(--accent);
-  }
-  .filter-btn.on {
-    background: var(--accent-soft);
-  }
-  .badge {
-    position: absolute;
-    top: 2px;
-    right: 0;
-    min-width: 17px;
-    height: 17px;
-    padding: 0 4px;
-    border-radius: 9px;
-    background: var(--accent);
-    color: var(--on-accent);
-    font-size: 11px;
-    font-weight: 700;
-    line-height: 17px;
-    text-align: center;
   }
   .open-filter {
     display: flex;
