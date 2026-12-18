@@ -9,6 +9,7 @@
     plus: '<path d="M5 12h14M12 5v14"/>',
     menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
     trend: '<path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="m7 14 4-4 4 3 5-6"/>',
+    forecast: '<path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="m7 15 4-4 3 2"/><path d="m14 13 6-6" stroke-dasharray="2 2.5"/>',
     box: '<path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5M12 13v8"/>',
     minus: '<path d="M5 12h14"/>',
     filter: '<path d="M3 5h18l-7 8.5V20l-4-2v-4.5z"/>',

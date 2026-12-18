@@ -10,6 +10,7 @@ export const ACCOUNTS_PATH = 'accounts.csv';
 export const CATEGORIES_PATH = 'categories.csv';
 export const TAGS_PATH = 'tags.csv';
 export const ASSETS_PATH = 'assets.csv';
+export const PROJECTION_PATH = 'projection.csv';
 export const TXN_DIR = 'transactions/';
 export const TXN_COLUMNS = [
   'id', 'date', 'time', 'type', 'account', 'amount', 'category',
@@ -17,7 +18,14 @@ export const TXN_COLUMNS = [
 ];
 
 export function isDataPath(path: string): boolean {
-  return path === ACCOUNTS_PATH || path === CATEGORIES_PATH || path === TAGS_PATH || path === ASSETS_PATH || isTxnPath(path);
+  return (
+    path === ACCOUNTS_PATH ||
+    path === CATEGORIES_PATH ||
+    path === TAGS_PATH ||
+    path === ASSETS_PATH ||
+    path === PROJECTION_PATH ||
+    isTxnPath(path)
+  );
 }
 
 export function isTxnPath(path: string): boolean {
@@ -129,6 +137,8 @@ export interface Model {
   assetEvents: AssetEvent[];
   /** Самая ранняя дата для аналитики (adate): зарплата может относиться к месяцу раньше первой записи. */
   firstDate: string;
+  /** Строки projection.csv как есть; разбирает их lib/projection. */
+  projectionRows: Row[];
 }
 
 const tableCache = new Map<string, { text: string; table: Table }>();
@@ -257,6 +267,7 @@ export function buildModel(files: Files, pendingIds: Set<string>, today: string)
     txnHeader,
     assetEvents,
     firstDate,
+    projectionRows: files[PROJECTION_PATH] ? table(PROJECTION_PATH, files[PROJECTION_PATH]).rows.map((r) => r.values) : [],
   };
 }
 

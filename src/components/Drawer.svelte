@@ -20,6 +20,7 @@
     { href: '#/ops', path: '/ops', icon: 'list', label: 'Операции' },
     { href: '#/stats', path: '/stats', icon: 'pie', label: 'Аналитика' },
     { href: '#/capital', path: '/capital', icon: 'trend', label: 'Капитал' },
+    { href: '#/projection', path: '/projection', icon: 'forecast', label: 'Прогноз' },
     ...assets.map((a) => ({ href: router.href('/asset', { id: a.id }), path: '/asset', id: a.id, icon: 'box', label: a.name })),
   ]);
   const isOn = (it: Item) => router.path === it.path && (!it.id || router.params.id === it.id);
