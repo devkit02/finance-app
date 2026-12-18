@@ -201,13 +201,20 @@ export function topExpenses(txns: Txn[], val: Val, n: number): { t: Txn; v: numb
 }
 
 /** Капитал по месяцам: сумма балансов на конец месяца по курсу того дня.
- *  Оплаченное наперёд не входит: эти деньги уже потрачены. Долги мне и вложенное в брокера входят. */
+ *  Оплаченное наперёд не входит: эти деньги уже потрачены. Долги мне, вложения и имущество входят.
+ *  Архивный счёт забыт после последней операции по нему: остаток, который на нём остался, не считается. */
 export function netWorthSeries(
   m: Model,
   convert: (cents: number, cur: string, date: string) => number | null,
   months: string[],
   include: (accountId: string) => boolean = () => true,
 ): { month: string; value: number }[] {
+  const last = new Map<string, string>();
+  for (const t of m.txns) {
+    if (t.future) continue;
+    last.set(t.account, t.date);
+    if (t.toAccount) last.set(t.toAccount, t.date);
+  }
   const bal = new Map<string, number>();
   const out: { month: string; value: number }[] = [];
   let i = 0;
@@ -224,6 +231,7 @@ export function netWorthSeries(
     for (const [id, cents] of bal) {
       const a = m.accountById.get(id);
       if (!a || !cents || a.kind === 'prepaid' || !include(id)) continue;
+      if (a.archived && (last.get(id) ?? '') <= end) continue;
       sum += convert(cents, a.currency, month + '-15') ?? 0;
     }
     out.push({ month, value: sum });
