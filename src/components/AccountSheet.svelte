@@ -83,8 +83,6 @@
       : undefined;
     app.enqueue({
       kind: 'addAccount',
-      opId: crypto.randomUUID(),
-      createdAt: Date.now(),
       message: `Новый счёт: ${name.trim()} ${currency}`,
       row: { id, name: name.trim(), currency: currency!, kind, status: 'active', note: note.trim() },
       opening,

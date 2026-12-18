@@ -109,8 +109,6 @@
     const what = estimate ? `оценка ${formatMoney(typed!, cur)} на ${today}` : 'пересчёт';
     app.enqueue({
       kind: 'asset',
-      opId: crypto.randomUUID(),
-      createdAt: Date.now(),
       message: `${acc.name}: ${what}, строк снижения стоимости: ${d.rows.length}`,
       account: id,
       categories: [...plan.categories],

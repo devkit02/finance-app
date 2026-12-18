@@ -65,8 +65,6 @@
     if (order.join(',') === before) return;
     app.enqueue({
       kind: 'reorderAccounts',
-      opId: crypto.randomUUID(),
-      createdAt: Date.now(),
       message: 'Порядок счетов',
       order,
     });

@@ -23,6 +23,10 @@ export type Op =
   // Пересчёт имущества одним коммитом: строки потери стоимости заменяются целиком, оценка записывается в assets.csv.
   | (OpBase & { kind: 'asset'; account: string; categories: string[]; rows: Row[]; estimate?: Row });
 
+/** Действие, каким его ставят в очередь: id и время очередь даёт сама. */
+export type NewOp = WithoutId<Op>;
+type WithoutId<T> = T extends unknown ? Omit<T, 'opId' | 'createdAt'> : never;
+
 export type ApplyResult =
   | { status: 'ok'; files: Files; changed: string[] }
   | { status: 'noop' }

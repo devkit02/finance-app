@@ -215,8 +215,6 @@
       }
       app.enqueue({
         kind: 'edit',
-        opId: crypto.randomUUID(),
-        createdAt: Date.now(),
         message: 'Правка: ' + describeRow(m, row),
         id: txn.id,
         changes,
@@ -224,7 +222,7 @@
       ui.flash('Сохранено');
     } else {
       const row = buildRow(newTxnId((id) => m.txnById.has(id)));
-      app.enqueue({ kind: 'add', opId: crypto.randomUUID(), createdAt: Date.now(), message: describeRow(m, row), row });
+      app.enqueue({ kind: 'add', message: describeRow(m, row), row });
       ui.flash('Добавлено');
     }
     ui.close();
@@ -236,8 +234,6 @@
     if (!confirm('Удалить операцию? Её можно будет вернуть только из истории репозитория.' + orphans)) return;
     app.enqueue({
       kind: 'delete',
-      opId: crypto.randomUUID(),
-      createdAt: Date.now(),
       message: 'Удаление: ' + describeRow(m, txn.row),
       id: txn.id,
     });

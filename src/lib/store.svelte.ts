@@ -5,7 +5,7 @@ import { openDB } from 'idb';
 import * as gh from './github';
 import { localDate } from './format';
 import { buildModel, isDataPath, type Files } from './model';
-import { applyAll, applyOp, touchedIds, type Op } from './ops';
+import { applyAll, applyOp, touchedIds, type NewOp, type Op } from './ops';
 
 export interface Settings {
   token: string;
@@ -131,8 +131,8 @@ class AppState {
     return { token: s.token.trim(), owner: s.owner.trim(), repo: s.repo.trim(), branch: s.branch.trim() };
   }
 
-  async enqueue(op: Op): Promise<void> {
-    this.outbox = [...this.outbox, op];
+  async enqueue(op: NewOp): Promise<void> {
+    this.outbox = [...this.outbox, { ...op, opId: crypto.randomUUID(), createdAt: Date.now() }];
     await idbSet('outbox', this.outbox);
     void this.sync();
   }
