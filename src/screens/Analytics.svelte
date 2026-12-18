@@ -13,7 +13,7 @@
     wholeMonths,
   } from '../lib/analytics';
   import { colors } from '../lib/colors.svelte';
-  import { formatDateShort, formatMoney, localDate } from '../lib/format';
+  import { formatDateShort, formatMoney } from '../lib/format';
   import { categoryLabel, isTaxCategory, type Txn } from '../lib/model';
   import { rates } from '../lib/rates.svelte';
   import { router } from '../lib/router.svelte';
@@ -22,8 +22,8 @@
 
   const m = $derived(app.model);
   const cur = $derived(app.settings.currency);
-  const today = localDate();
-  const thisMonth = today.slice(0, 7);
+  const today = $derived(app.today);
+  const thisMonth = $derived(today.slice(0, 7));
 
   let flow = $state<'expense' | 'income'>('expense');
   let selected = $state<string | null>(null);

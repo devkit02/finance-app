@@ -6,7 +6,7 @@
   import FlowChart from '../components/FlowChart.svelte';
   import LineChart from '../components/LineChart.svelte';
   import { monthSeries, netWorthSeries } from '../lib/analytics';
-  import { formatMoney, localDate, shiftMonth } from '../lib/format';
+  import { formatMoney, shiftMonth } from '../lib/format';
   import { isHolding, isMoneyAccount, type Account, type Txn } from '../lib/model';
   import { rates } from '../lib/rates.svelte';
   import { router } from '../lib/router.svelte';
@@ -14,8 +14,8 @@
 
   const m = $derived(app.model);
   const cur = $derived(app.settings.currency);
-  const today = localDate();
-  const thisMonth = today.slice(0, 7);
+  const today = $derived(app.today);
+  const thisMonth = $derived(today.slice(0, 7));
 
   const conv = (cents: number, from: string) => rates.convert(cents, from, cur, today) ?? 0;
 

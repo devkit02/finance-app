@@ -2,7 +2,7 @@
   import Header from '../components/Header.svelte';
   import Icon from '../components/Icon.svelte';
   import NoData from '../components/NoData.svelte';
-  import { formatMoney, localDate } from '../lib/format';
+  import { formatMoney } from '../lib/format';
   import { isHolding, isMoneyAccount, type Account } from '../lib/model';
   import { rates } from '../lib/rates.svelte';
   import { router } from '../lib/router.svelte';
@@ -21,7 +21,7 @@
   const cur = $derived(app.settings.currency);
   const total = $derived.by(() => {
     if (!rates.data) return null;
-    const today = localDate();
+    const today = app.today;
     let sum = 0;
     for (const a of regular) sum += rates.convert(m.balances.get(a.id) ?? 0, a.currency, cur, today) ?? 0;
     return sum;

@@ -7,7 +7,7 @@
   import ProjectionChart from '../components/ProjectionChart.svelte';
   import { netWorthSeries } from '../lib/analytics';
   import { colors } from '../lib/colors.svelte';
-  import { formatMoney, formatMonth, localDate, shiftMonth } from '../lib/format';
+  import { formatMoney, formatMonth, shiftMonth } from '../lib/format';
   import { isTaxCategory, topCategory } from '../lib/model';
   import {
     assetTracks,
@@ -23,8 +23,7 @@
 
   const m = $derived(app.model);
   const cur = $derived(app.settings.currency);
-  const today = localDate();
-  const thisMonth = today.slice(0, 7);
+  const thisMonth = $derived(app.today.slice(0, 7));
 
   const p = $derived(readProjection(m));
   // Статьи прогноза считаются по курсу дня сборки: тогда прогноз не меняется от того, когда его открыли.
@@ -117,7 +116,7 @@
   });
 
   // Факт за последние 3 полных месяца: траты без налогов и без снижения стоимости имущества.
-  const factMonths = [shiftMonth(thisMonth, -3), shiftMonth(thisMonth, -1)];
+  const factMonths = $derived([shiftMonth(thisMonth, -3), shiftMonth(thisMonth, -1)]);
   const declineCats = $derived(new Set(tracks.flatMap((t) => [...t.plan.categories])));
   const fact = $derived.by(() => {
     const out = new Map<string, number>();
@@ -178,7 +177,7 @@
   const approx = (it: ProjItem) => (it.currency !== cur ? ` ≈ ${money(conv(it.amount, it.currency))}` : '');
   // Под статьёй: как часто и сколько за раз, если не каждый месяц, и откуда цифра.
   const caption = (it: ProjItem) => (it.every > 1 ? `${often(it)} ${native(it)}${approx(it)}. ` : '') + it.source;
-  const factLabel = `${formatMonth(factMonths[0], false).toLowerCase()} – ${formatMonth(factMonths[1]).toLowerCase()}`;
+  const factLabel = $derived(`${formatMonth(factMonths[0], false).toLowerCase()} – ${formatMonth(factMonths[1]).toLowerCase()}`);
 </script>
 
 <Header title="Прогноз" />
