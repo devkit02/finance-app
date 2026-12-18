@@ -1,6 +1,8 @@
 <script lang="ts">
   // Доходы и расходы по месяцам. Широкий столбик — доходы, узкий перед ним — расходы.
-  // Если доходы больше, над расходами видна зелёная часть: столько прибавилось к капиталу. Если меньше — красная часть сверху.
+  // Если доходы больше, над расходами видна зелёная часть, если меньше — красная часть сверху. Разница — примерно столько
+  // прибавилось к капиталу: точно не совпадает из-за курсов, оплаты наперёд (капитал падает в день оплаты, расход идёт помесячно)
+  // и начальных остатков.
   // Шкала месяцев та же, что у LineChart: столбики стоят под точками графика капитала.
 
   import type { MonthPoint } from '../lib/analytics';
@@ -59,7 +61,7 @@
     <span><i class="sw in"></i>Доходы <strong class="num">{formatMoney(cur.income, currency, { cents: 'never' })}</strong></span>
     <span><i class="sw out"></i>Расходы <strong class="num">{formatMoney(cur.expense, currency, { cents: 'never' })}</strong></span>
     <span>
-      К капиталу
+      Разница
       <strong class="num" class:pos={cur.income > cur.expense} class:neg={cur.income < cur.expense}>
         {formatMoney(cur.income - cur.expense, currency, { cents: 'never', plus: true })}
       </strong>
