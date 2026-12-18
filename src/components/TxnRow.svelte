@@ -1,7 +1,7 @@
 <script lang="ts">
   import { categoryIconSvg } from '../lib/categoryIcons';
   import { colors } from '../lib/colors.svelte';
-  import { formatMoney } from '../lib/format';
+  import { formatMonth, formatMoney } from '../lib/format';
   import { topCategory, type Model, type Txn } from '../lib/model';
   import Icon from './Icon.svelte';
 
@@ -27,6 +27,8 @@
     if (t.note && cat) parts.push(cat.name);
     if (!account) parts.push(acc ? `${acc.name} ${acc.currency}` : t.account);
     if (t.counterparty) parts.push(t.counterparty);
+    // Зарплата и налоги за другой месяц: в аналитике они стоят в нём.
+    if (t.month !== t.date.slice(0, 7)) parts.push('за ' + formatMonth(t.month, t.month.slice(0, 4) !== t.date.slice(0, 4)).toLowerCase());
     return parts.join(' · ');
   });
 

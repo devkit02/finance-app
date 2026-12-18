@@ -2,7 +2,7 @@
 // Названия счетов, категорий и тегов приходят только из данных, в коде их нет.
 
 import { readTable, type Row, type Table } from './csv';
-import { parseCents } from './format';
+import { addDays, parseCents, shiftMonth } from './format';
 
 export type Files = Record<string, string>;
 
@@ -13,7 +13,7 @@ export const ASSETS_PATH = 'assets.csv';
 export const TXN_DIR = 'transactions/';
 export const TXN_COLUMNS = [
   'id', 'date', 'time', 'type', 'account', 'amount', 'category',
-  'to_account', 'to_amount', 'counterparty', 'note', 'tags',
+  'to_account', 'to_amount', 'counterparty', 'note', 'tags', 'period',
 ];
 
 export function isDataPath(path: string): boolean {
@@ -90,6 +90,10 @@ export interface Txn {
   counterparty: string;
   note: string;
   tags: string[];
+  /** Месяц, за который доход или налог («2026-10»): колонка period, а если она пустая — правило payrollMonth. */
+  month: string;
+  /** Дата для аналитики: сама date, если она в month, иначе последний (или первый) день month. */
+  adate: string;
   row: Row;
   /** Изменение ещё не отправлено в репозиторий. */
   pending: boolean;
@@ -123,6 +127,8 @@ export interface Model {
   balances: Map<string, number>;
   txnHeader: string[];
   assetEvents: AssetEvent[];
+  /** Самая ранняя дата для аналитики (adate): зарплата может относиться к месяцу раньше первой записи. */
+  firstDate: string;
 }
 
 const tableCache = new Map<string, { text: string; table: Table }>();
@@ -211,6 +217,8 @@ export function buildModel(files: Files, pendingIds: Set<string>, today: string)
         counterparty: r.counterparty,
         note: r.note,
         tags: r.tags ? r.tags.split(';').filter(Boolean) : [],
+        month: '',
+        adate: '',
         row: r,
         pending: pendingIds.has(r.id),
         future: r.date > today,
@@ -221,6 +229,12 @@ export function buildModel(files: Files, pendingIds: Set<string>, today: string)
   // Файлы уже упорядочены, но сортировка страхует от ручных правок не по порядку.
   txns.sort((a, b) => (a.date === b.date ? (a.time < b.time ? -1 : a.time > b.time ? 1 : 0) : a.date < b.date ? -1 : 1));
   txns.forEach((t, i) => (t.seq = i));
+  let firstDate = '';
+  for (const t of txns) {
+    t.month = /^\d{4}-\d{2}$/.test(t.row.period ?? '') ? t.row.period : payrollMonth(t.date, t.type, t.category);
+    t.adate = dateInMonth(t.date, t.month);
+    if (!firstDate || t.adate < firstDate) firstDate = t.adate;
+  }
 
   const balances = new Map<string, number>();
   for (const a of accounts) balances.set(a.id, 0);
@@ -242,7 +256,33 @@ export function buildModel(files: Files, pendingIds: Set<string>, today: string)
     balances,
     txnHeader,
     assetEvents,
+    firstDate,
   };
+}
+
+/** Зарплата. Её, как и налоги, приложение считает за месяц, когда она заработана. */
+export const SALARY_CATEGORY = 'salary';
+
+/** Месяц, за который операция, если в period пусто. Зарплата и налоги, пришедшие до 15-го числа, —
+ *  за прошлый месяц: основную часть зарплаты платят в начале следующего месяца, аванс — во второй половине своего. */
+export function payrollMonth(date: string, type: string, category: string): string {
+  const own = date.slice(0, 7);
+  return isPayroll(type, category) && Number(date.slice(8, 10)) <= 15 ? shiftMonth(own, -1) : own;
+}
+
+/** Зарплата или налог: операция, у которой есть месяц «за который». */
+export function isPayroll(type: string, category: string): boolean {
+  return (
+    (type === 'income' && (category === SALARY_CATEGORY || category.startsWith(SALARY_CATEGORY + '.'))) ||
+    (type === 'expense' && isTaxCategory(category))
+  );
+}
+
+/** date, если она в месяце month; иначе последний день month (month раньше) или первый (month позже). */
+function dateInMonth(date: string, month: string): string {
+  const own = date.slice(0, 7);
+  if (own === month) return date;
+  return own > month ? addDays(shiftMonth(month, 1) + '-01', -1) : month + '-01';
 }
 
 /** Конечные категории, куда можно записывать. */

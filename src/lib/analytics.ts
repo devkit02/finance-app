@@ -1,10 +1,11 @@
 // Расчёты для аналитики. Суммы уже пересчитаны в валюту показа функцией val.
 // Расходы — строки expense (возвраты уменьшают траты категории), доходы — income.
 // Налоги (isTaxCategory) — не траты: они вычитаются из доходов, доходы показываются чистыми.
+// Период выбирает операции по adate: зарплата и налоги — в месяце, за который они (Txn.month).
 // Переводы и начальные остатки в доходы и расходы не входят.
 
 import { monthRange, periodLabel } from './filter';
-import { addDays, dateFromIso, formatMonthShort, localDate, monthKey, shiftMonth } from './format';
+import { addDays, dateFromIso, formatMonthShort, localDate, shiftMonth } from './format';
 import { isLeaf, isTaxCategory, type Model, type Txn } from './model';
 
 // ---- Период: любые две даты включительно; пустые границы — всё время ----
@@ -157,7 +158,7 @@ export function monthSeries(m: Model, val: Val, endMonth: string, count: number,
   }
   for (const t of m.txns) {
     if (t.type !== 'expense' && t.type !== 'income') continue;
-    const p = map.get(monthKey(t.date));
+    const p = map.get(t.month);
     if (!p || (filter && !filter(t))) continue;
     const v = val(t);
     if (v == null) continue;
@@ -169,7 +170,7 @@ export function monthSeries(m: Model, val: Val, endMonth: string, count: number,
 
 /** Средние траты в месяц за n месяцев перед month (только месяцы, где были записи). */
 export function averageBefore(m: Model, val: Val, month: string, n: number, filter?: (t: Txn) => boolean): number | null {
-  const first = m.txns[0]?.date.slice(0, 7);
+  const first = m.firstDate.slice(0, 7);
   const series = monthSeries(m, val, shiftMonth(month, -1), n, filter).filter((p) => !first || p.month >= first);
   if (!series.length) return null;
   return series.reduce((s, p) => s + p.expense, 0) / series.length;

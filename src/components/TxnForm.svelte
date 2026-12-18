@@ -5,8 +5,8 @@
   import { colors } from '../lib/colors.svelte';
   import type { Row } from '../lib/csv';
   import { describeRow } from '../lib/describe';
-  import { centsToInput, centsToStr, currencySymbol, localDate, localTime, parseUserAmount } from '../lib/format';
-  import { categoryLabel, isLeaf, newTxnId, topCategory, type Account, type Txn } from '../lib/model';
+  import { centsToInput, centsToStr, currencySymbol, formatMonth, localDate, localTime, parseUserAmount, shiftMonth } from '../lib/format';
+  import { categoryLabel, isLeaf, isPayroll, newTxnId, payrollMonth, topCategory, type Account, type Txn } from '../lib/model';
   import { app } from '../lib/store.svelte';
   import { ui } from '../lib/ui.svelte';
   import { untrack } from 'svelte';
@@ -35,6 +35,7 @@
         note: txn.note,
         counterparty: txn.counterparty,
         tags: [...txn.tags],
+        period: txn.row.period ?? '',
       };
     }
     const now = new Date();
@@ -51,6 +52,7 @@
       note: '',
       counterparty: '',
       tags: [] as string[],
+      period: '',
     };
   });
 
@@ -66,6 +68,8 @@
   let note = $state(init.note);
   let counterparty = $state(init.counterparty);
   let tags = $state<string[]>(init.tags);
+  // За какой месяц зарплата или налог. Пусто — по правилу payrollMonth; в файл пишется, только если отличается.
+  let period = $state(init.period);
   let tried = $state(false);
   let picking = $state(false);
   let showMore = $state(!!(init.counterparty || init.tags.length));
@@ -73,6 +77,18 @@
   $effect(() => onpicking?.(picking));
 
   const amount = $derived(parseUserAmount(amountStr));
+  const validDate = $derived(/^\d{4}-\d{2}-\d{2}$/.test(date));
+  const ruleMonth = $derived(validDate && type !== 'transfer' && category ? payrollMonth(date, type, category) : '');
+  // Выбор месяца — только у зарплаты и налогов: у них правило может ошибиться (отпускные наперёд).
+  const payroll = $derived(!!ruleMonth && !!category && isPayroll(type, category));
+  const months = $derived.by(() => {
+    if (!validDate) return [];
+    const own = date.slice(0, 7);
+    const list = [shiftMonth(own, -1), own, shiftMonth(own, 1)];
+    if (period && !list.includes(period)) list.push(period);
+    return list;
+  });
+  const chosenMonth = $derived(period || ruleMonth);
   const toAmount = $derived(parseUserAmount(toAmountStr));
   const acc = $derived(account ? m.accountById.get(account) : undefined);
   const toAcc = $derived(toAccount ? m.accountById.get(toAccount) : undefined);
@@ -110,7 +126,7 @@
     toAccount: type === 'transfer' && (!toAccount || toAccount === account),
     toAmount: type === 'transfer' && !sameCurrency && !toAmount,
     category: !catOk,
-    date: !/^\d{4}-\d{2}-\d{2}$/.test(date),
+    date: !validDate,
     time: !/^\d{2}:\d{2}$/.test(time),
   });
   const valid = $derived(!Object.values(missing).some(Boolean));
@@ -139,6 +155,7 @@
       counterparty: counterparty.trim(),
       note: note.trim(),
       tags: tags.join(';'),
+      period: payroll && period && period !== ruleMonth ? period : '',
     };
   }
 
@@ -318,6 +335,20 @@
           <input class="field" type="time" bind:value={time} />
         </div>
       </div>
+
+      {#if payroll}
+        <div class="block">
+          <span class="label">За какой месяц</span>
+          <div class="chips">
+            {#each months as k (k)}
+              <button class="chip" class:on={chosenMonth === k} onclick={() => (period = k === ruleMonth ? '' : k)}>
+                {formatMonth(k, k.slice(0, 4) !== date.slice(0, 4))}
+              </button>
+            {/each}
+          </div>
+          <span class="hint muted">В аналитике и на капитале операция считается в этом месяце. На счёте деньги — в день даты.</span>
+        </div>
+      {/if}
 
       {#if showMore}
         <div class="block">

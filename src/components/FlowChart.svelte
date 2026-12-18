@@ -1,9 +1,9 @@
 <script lang="ts">
   // Доходы и расходы по месяцам. Широкий столбик — доходы, узкий перед ним — расходы.
-  // Если доходы больше, над расходами видна зелёная часть, если меньше — красная часть сверху. Разница — примерно столько
-  // прибавилось к капиталу: точно не совпадает из-за курсов, оплаты наперёд (капитал падает в день оплаты, расход идёт помесячно)
-  // и начальных остатков.
-  // Линия — разница по месяцам; ниже нуля — месяц, когда расходы больше доходов.
+  // Если доходы больше, над расходами видна зелёная часть, если меньше — красная часть сверху.
+  // Под столбиками — своя панель с разницей по месяцам: ниже нуля — месяц, когда расходы больше доходов.
+  // Разница — примерно столько прибавилось к капиталу: точно не совпадает из-за курсов, оплаты наперёд
+  // (капитал падает в день оплаты, расход идёт помесячно) и начальных остатков.
   // Шкала месяцев та же, что у LineChart: столбики стоят под точками графика капитала.
 
   import type { MonthPoint } from '../lib/analytics';
@@ -12,37 +12,55 @@
   let { points, currency }: { points: MonthPoint[]; currency: string } = $props();
 
   const W = 340;
-  const H = 150;
   const PAD_L = 44;
   const PAD_R = 6;
-  const PAD_B = 22;
-  const PAD_T = 8;
+  // Панель столбиков и панель разницы под ней, внизу — годы.
+  const BAR_TOP = 8;
+  const BAR_H = 104;
+  const NET_TOP = BAR_TOP + BAR_H + 18;
+  const NET_H = 66;
+  const H = NET_TOP + NET_H + 22;
   const compact = new Intl.NumberFormat('ru', { notation: 'compact', maximumFractionDigits: 1 });
 
-  const net = $derived(points.map((p) => p.income - p.expense));
-  const scale = $derived.by(() => {
-    const max = Math.max(1, ...points.map((p) => Math.max(p.income, p.expense) / 100));
-    const min = Math.min(0, ...net.map((v) => v / 100));
-    const raw = (max - min) / 4;
+  /** Круглые деления от min до max (в целых единицах валюты), примерно n шагов. */
+  function niceScale(min: number, max: number, n: number) {
+    const raw = Math.max(1, max - min) / n;
     const pow = 10 ** Math.floor(Math.log10(raw));
-    const step = [1, 2, 2.5, 5, 10].map((k) => k * pow).find((s) => s >= raw) ?? raw;
-    return { step, top: Math.ceil(max / step) * step, bottom: Math.floor(min / step) * step };
-  });
-  const ticks = $derived(
-    Array.from({ length: Math.round((scale.top - scale.bottom) / scale.step) + 1 }, (_, i) => scale.bottom + i * scale.step),
-  );
+    const step = [1, 2, 2.5, 5, 10].map((k) => k * pow).find((v) => v >= raw) ?? raw;
+    const top = Math.ceil(max / step) * step;
+    const bottom = Math.floor(min / step) * step;
+    const ticks = Array.from({ length: Math.round((top - bottom) / step) + 1 }, (_, i) => bottom + i * step);
+    return { top, bottom, ticks };
+  }
 
-  const plotH = H - PAD_B - PAD_T;
+  const net = $derived(points.map((p) => p.income - p.expense));
+  const bars = $derived(niceScale(0, Math.max(1, ...points.map((p) => Math.max(p.income, p.expense) / 100)), 3));
+  // Разница: шкала по самим данным с небольшим запасом, деления — только круглые значения внутри неё.
+  const diff = $derived.by(() => {
+    const lo = Math.min(0, ...net.map((v) => v / 100));
+    const hi = Math.max(0, ...net.map((v) => v / 100));
+    const pad = Math.max(1, hi - lo) * 0.08;
+    const bottom = lo < 0 ? lo - pad : 0;
+    const top = hi > 0 ? hi + pad : 0;
+    const raw = Math.max(1, top - bottom) / 3;
+    const pow = 10 ** Math.floor(Math.log10(raw));
+    const step = [1, 2, 2.5, 5, 10].map((k) => k * pow).find((v) => v >= raw) ?? raw;
+    const ticks: number[] = [];
+    for (let t = Math.ceil(bottom / step) * step; t <= top; t += step) ticks.push(t);
+    return { top: top === bottom ? top + 1 : top, bottom, ticks };
+  });
+
   const x = (i: number) => PAD_L + (points.length > 1 ? (i / (points.length - 1)) * (W - PAD_L - PAD_R) : 0);
-  const y = (c: number) => PAD_T + plotH - ((c / 100 - scale.bottom) / (scale.top - scale.bottom)) * plotH;
-  const netLine = $derived(net.map((v, k) => `${k ? 'L' : 'M'}${x(k).toFixed(1)} ${y(v).toFixed(1)}`).join(''));
+  const yBar = (c: number) => BAR_TOP + BAR_H - ((c / 100 - bars.bottom) / (bars.top - bars.bottom)) * BAR_H;
+  const yNet = (c: number) => NET_TOP + NET_H - ((c / 100 - diff.bottom) / (diff.top - diff.bottom)) * NET_H;
+  const netLine = $derived(net.map((v, k) => `${k ? 'L' : 'M'}${x(k).toFixed(1)} ${yNet(v).toFixed(1)}`).join(''));
   const slot = $derived((W - PAD_L - PAD_R) / Math.max(1, points.length - 1));
   const wIn = $derived(Math.max(2, Math.min(9, slot * 0.8)));
   const wOut = $derived(Math.max(1.5, wIn * 0.5));
 
   function bar(i: number, c: number, w: number): string {
-    const top = y(c);
-    const b = y(0);
+    const top = yBar(c);
+    const b = yBar(0);
     const r = Math.min(1.5, w / 2, b - top);
     const l = x(i) - w / 2;
     return `M${l} ${b}V${top + r}Q${l} ${top} ${l + r} ${top}H${l + w - r}Q${l + w} ${top} ${l + w} ${top + r}V${b}Z`;
@@ -78,14 +96,19 @@
   bind:this={svg}
   viewBox="0 0 {W} {H}"
   role="img"
-  aria-label="Доходы и расходы по месяцам"
+  aria-label="Доходы и расходы по месяцам и разница между ними"
   onpointermove={move}
   onpointerdown={move}
   onpointerleave={() => (hover = null)}>
-  {#each ticks as t (t)}
-    <line x1={PAD_L} x2={W} y1={y(t * 100)} y2={y(t * 100)} class={t === 0 ? 'base' : 'grid'} />
-    <text x={PAD_L - 6} y={y(t * 100) + 4} class="tick" text-anchor="end">{compact.format(t)}</text>
+  {#each bars.ticks as t (t)}
+    <line x1={PAD_L} x2={W} y1={yBar(t * 100)} y2={yBar(t * 100)} class={t === 0 ? 'base' : 'grid'} />
+    <text x={PAD_L - 6} y={yBar(t * 100) + 4} class="tick" text-anchor="end">{compact.format(t)}</text>
   {/each}
+  {#each diff.ticks as t (t)}
+    <line x1={PAD_L} x2={W} y1={yNet(t * 100)} y2={yNet(t * 100)} class={t === 0 ? 'base' : 'grid'} />
+    <text x={PAD_L - 6} y={yNet(t * 100) + 4} class="tick" text-anchor="end">{compact.format(t)}</text>
+  {/each}
+  <text x={PAD_L + 2} y={NET_TOP - 6} class="tick">Разница</text>
   {#each yearMarks as { p, k } (p.month)}
     <text x={x(k)} y={H - 6} class="tick" text-anchor="middle">{p.month.slice(0, 4)}</text>
   {/each}
@@ -96,10 +119,10 @@
     </g>
   {/each}
   {#if hover != null}
-    <line x1={x(hover)} x2={x(hover)} y1={PAD_T} y2={H - PAD_B} class="cross" />
+    <line x1={x(hover)} x2={x(hover)} y1={BAR_TOP} y2={NET_TOP + NET_H} class="cross" />
   {/if}
   <path d={netLine} class="net" />
-  <circle cx={x(i)} cy={y(net[i])} r="3.5" class="dot" />
+  <circle cx={x(i)} cy={yNet(net[i])} r="3.5" class="dot" />
 </svg>
 
 <style>

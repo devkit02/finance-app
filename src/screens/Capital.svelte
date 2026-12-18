@@ -36,7 +36,7 @@
   const series = $derived.by(() => {
     if (!rates.data || !m.txns.length) return [];
     const list: string[] = [];
-    for (let k = m.txns[0].date.slice(0, 7); k <= thisMonth; k = shiftMonth(k, 1)) list.push(k);
+    for (let k = m.firstDate.slice(0, 7); k <= thisMonth; k = shiftMonth(k, 1)) list.push(k);
     return netWorthSeries(m, (c, from, date) => rates.convert(c, from, cur, date), list);
   });
   // Доходы и расходы по месяцам, все счета и категории: разница между ними — сколько прибавилось к капиталу.

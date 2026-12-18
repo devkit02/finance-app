@@ -31,7 +31,8 @@
   let sheetOpen = $state(false);
 
   // Фактические границы: пустая — от первой записи или до сегодня. Будущие части оплат наперёд не считаются.
-  const firstDate = $derived(m.txns[0]?.date ?? today);
+  // Зарплата и налоги стоят в месяце, за который они (adate), поэтому первая дата может быть раньше первой записи.
+  const firstDate = $derived(m.firstDate || today);
   const lo = $derived(scope.from || firstDate);
   const hi = $derived(scope.to && scope.to < today ? scope.to : today);
   const excl = $derived(activeExclusions(m, scope.value));
@@ -55,7 +56,7 @@
   });
   const val = (t: Txn) => vals[t.seq] ?? null;
 
-  const periodTxns = $derived(m.txns.filter((t) => t.date >= lo && t.date <= hi && counted(t)));
+  const periodTxns = $derived(m.txns.filter((t) => t.adate >= lo && t.adate <= hi && counted(t)));
   const tot = $derived(totals(periodTxns, val));
   const tree = $derived(categoryTree(m, periodTxns, val, flow));
   const flowTotal = $derived(tree.reduce((s, n) => s + Math.max(0, n.amount), 0));
