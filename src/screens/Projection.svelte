@@ -134,7 +134,7 @@
     items: ProjItem[];
   }
   const groups = $derived.by(() => {
-    if (!p) return { planned: [] as Group[], extra: [] as Group[] };
+    if (!p) return [] as Group[];
     const map = new Map<string, Group>();
     const group = (id: string) => {
       let g = map.get(id);
@@ -147,15 +147,10 @@
       g.plan += perMonth(it, conv);
       g.items.push(it);
     }
-    const planned = [...map.values()].sort((a, b) => b.plan - a.plan);
-    // Траты, которых нет в прогнозе: разовые, вроде переезда.
-    const extra = [...fact.byTop]
-      .filter(([id, v]) => !map.has(id) && Math.round(v / 100) > 0)
-      .map(([id, v]) => ({ id, name: m.categoryById.get(id)?.name ?? id, plan: 0, fact: v, items: [] }))
-      .sort((a, b) => b.fact - a.fact);
-    return { planned, extra };
+    return [...map.values()].sort((a, b) => b.plan - a.plan);
   });
-  const factTotal = $derived([...fact.byTop.values()].reduce((s, v) => s + v, 0));
+  // Факт только по статьям прогноза: разовые траты вроде переезда в прогноз не входят и здесь не считаются.
+  const factTotal = $derived(groups.reduce((s, g) => s + g.fact, 0));
 
   const upcoming = $derived.by(() => {
     if (!p) return [];
@@ -260,7 +255,7 @@
         <h3 class="ttl">Из чего расходы</h3>
         <span class="cols muted"><span>прогноз</span><span>факт</span></span>
       </div>
-      {#each groups.planned as g (g.id)}
+      {#each groups as g (g.id)}
         <button class="row cat" onclick={() => toggle(g.id)}>
           <span class="cname"><i class="sw" style:background={colors.of(g.id)}></i>{g.name}</span>
           <span class="cols">
@@ -299,12 +294,7 @@
         </span>
         <span class="chev"></span>
       </div>
-      {#if groups.extra.length}
-        <p class="sub muted">
-          Не в прогнозе, факт в месяц: {groups.extra.map((g) => `${g.name} ${money(g.fact)}`).join(', ')}.
-        </p>
-      {/if}
-      <p class="sub muted">Факт — в среднем за месяц, {factLabel}.</p>
+      <p class="sub muted">Факт — в среднем за месяц, {factLabel}, по тем же статьям.</p>
     </div>
 
     {#if upcoming.length}
