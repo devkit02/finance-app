@@ -6,7 +6,7 @@
   import Header from '../components/Header.svelte';
   import Icon from '../components/Icon.svelte';
   import { assetCurve, assetPlan, derivedRows, diffDerived, monthIndex, ownRows, valueAt } from '../lib/asset';
-  import { centsToInput, centsToStr, currencySymbol, formatDateShort, formatMoney, formatMonth, parseUserAmount, shiftMonth } from '../lib/format';
+  import { centsToInput, centsToStr, currencySymbol, formatDateShort, formatMoney, parseUserAmount, plural, shiftMonth } from '../lib/format';
   import { router } from '../lib/router.svelte';
   import { app } from '../lib/store.svelte';
   import { ui } from '../lib/ui.svelte';
@@ -117,7 +117,7 @@
       estimate,
     });
     touched = false;
-    ui.flash(`Пересчитано: изменено ${d.added + d.changed + d.removed} строк`);
+    ui.flash(`Пересчитано, строк изменено: ${d.added + d.changed + d.removed}`);
   }
 
   function cancel() {
@@ -177,7 +177,7 @@
         <p class="sub warn">Оценку можно задать после первого числа месяца, следующего за покупкой.</p>
       {:else if dirty && facts}
         <p class="sub">
-          {#if facts.next}В {formatMonth(facts.next.date.slice(0, 7)).toLowerCase()} спишется {money(facts.next.amount)}.{/if}
+          {#if facts.next}{formatDateShort(facts.next.date)} спишется {money(-facts.next.amount)}.{/if}
           Все месяцы с покупки до конца {curve?.horizon.slice(0, 4)} года пересчитаются.
         </p>
         <div class="btns">
@@ -194,7 +194,7 @@
       {#if stale && !dirty}
         <div class="stale">
           <Icon name="alert" size={18} />
-          <span>Строки снижения стоимости не совпадают с оценкой: {savedDiff!.added + savedDiff!.changed + savedDiff!.removed} изменений.</span>
+          <span>Строки снижения стоимости не совпадают с оценкой: {plural(savedDiff!.added + savedDiff!.changed + savedDiff!.removed, 'изменение', 'изменения', 'изменений')}.</span>
           <button class="btn primary" onclick={() => save(false)}>Пересчитать</button>
         </div>
       {/if}

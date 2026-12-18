@@ -28,6 +28,14 @@ export function centsToInput(c: number): string {
   return String(Math.floor(a / 100)) + (frac ? '.' + String(frac).padStart(2, '0') : '');
 }
 
+const pluralRules = new Intl.PluralRules('ru');
+
+/** Число со словом в нужной форме: plural(3, 'операция', 'операции', 'операций') → «3 операции». */
+export function plural(n: number, one: string, few: string, many: string): string {
+  const form = pluralRules.select(n);
+  return `${n} ${form === 'one' ? one : form === 'few' ? few : many}`;
+}
+
 const SYMBOLS: Record<string, string> = { UAH: '₴', EUR: '€', USD: '$', GBP: '£', PLN: 'zł', CZK: 'Kč' };
 
 export function currencySymbol(code: string): string {

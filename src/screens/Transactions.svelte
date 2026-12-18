@@ -6,7 +6,7 @@
   import TxnRow from '../components/TxnRow.svelte';
   import TypeMark from '../components/TypeMark.svelte';
   import { filterChips, filterParams, matcher, parseFilter, type Filter } from '../lib/filter';
-  import { formatDay, formatMoney } from '../lib/format';
+  import { formatDay, formatMoney, plural } from '../lib/format';
   import type { Txn } from '../lib/model';
   import { rates } from '../lib/rates.svelte';
   import { router } from '../lib/router.svelte';
@@ -155,7 +155,7 @@
 
   {#if summary}
     <div class="summary card">
-      <span class="muted">{filtered.length} операций</span>
+      <span class="muted">{plural(filtered.length, 'операция', 'операции', 'операций')}</span>
       <span class="sums num">
         {#if summary.hasExp}<span class:pos={summary.exp > 0}>{summary.approx ? '≈ ' : ''}{formatMoney(summary.exp, summary.cur, { plus: true, cents: 'auto' })}</span>{/if}
         {#if summary.hasInc}<span class="pos">{summary.approx && !summary.hasExp ? '≈ ' : ''}{formatMoney(summary.inc, summary.cur, { plus: true, cents: 'auto' })}</span>{/if}
@@ -193,7 +193,7 @@
       </div>
     {/each}
     <div bind:this={sentinel} class="sentinel">
-      {#if limit < past.length}<span class="muted">Загружаю ещё…</span>{:else}<span class="muted">{past.length} операций</span>{/if}
+      {#if limit < past.length}<span class="muted">Загружаю ещё…</span>{:else}<span class="muted">{plural(past.length, 'операция', 'операции', 'операций')}</span>{/if}
     </div>
   {/if}
 </div>
