@@ -30,20 +30,20 @@ export interface Projection {
   /** Последний месяц прогноза, YYYY-MM. */
   until: string;
   items: ProjItem[];
-  assumptions: string[];
+  /** Доходность брокерских счетов за год: отложенное каждый месяц идёт на них. */
+  invest: number;
 }
 
 export function readProjection(m: Model): Projection | null {
   let built = '';
   let until = '';
+  let invest = 0;
   const items: ProjItem[] = [];
-  const assumptions: string[] = [];
   for (const r of m.projectionRows) {
     if (r.kind === 'built') built = r.next ?? '';
     else if (r.kind === 'until') until = r.next ?? '';
-    else if (r.kind === 'assumption') {
-      if (r.name) assumptions.push(r.name);
-    } else if (r.kind === 'income' || r.kind === 'expense') {
+    else if (r.kind === 'invest') invest = (Number(r.growth) || 0) / 100;
+    else if (r.kind === 'income' || r.kind === 'expense') {
       const every = Math.max(1, Math.round(Number(r.every) || 1));
       items.push({
         kind: r.kind,
@@ -60,7 +60,7 @@ export function readProjection(m: Model): Projection | null {
   }
   const day = /^\d{4}-\d{2}-\d{2}$/;
   if (!day.test(built) || !day.test(until) || until <= built || !items.length) return null;
-  return { built, until: until.slice(0, 7), items, assumptions };
+  return { built, until: until.slice(0, 7), items, invest };
 }
 
 /** Сколько месяцев от a до b («2026-11» → «2027-02» = 3). */
@@ -122,11 +122,14 @@ export interface ProjPoint {
   month: string;
   /** Капитал по прогнозу на конец месяца. */
   value: number;
+  /** Сколько за месяц принесли брокерские счета. */
+  gain: number;
 }
 
 /**
  * Капитал по месяцам от start (капитал startValue на его конец) до end включительно.
- * conv переводит сумму в валюту показа.
+ * Отложенное за месяц идёт на брокерские счета (investStart на конец start), они растут на investRate в год;
+ * остальные деньги не меняются. conv переводит сумму в валюту показа.
  */
 export function project(
   p: Projection,
@@ -136,22 +139,27 @@ export function project(
   startValue: number,
   end: string,
   r: Rates,
+  investStart: number,
+  investRate: number,
 ): ProjPoint[] {
   const assetsAt = (month: string) => tracks.reduce((s, t) => s + conv(assetValueAtEnd(t, month), t.plan.account.currency), 0);
   const assets0 = assetsAt(start);
-  const out: ProjPoint[] = [{ month: start, value: startValue }];
-  let cash = startValue - assets0;
+  const out: ProjPoint[] = [{ month: start, value: startValue, gain: 0 }];
+  const rest = startValue - assets0 - investStart;
+  let invested = investStart;
+  const monthly = (1 + investRate) ** (1 / 12) - 1;
   const n = monthsBetween(start, end);
   for (let k = 1; k <= n; k++) {
     const month = shiftMonth(start, k);
+    const gain = invested * monthly;
+    invested += gain;
     for (const it of p.items) {
       if (!isDue(it, month)) continue;
       const v = conv(it.amount, it.currency);
       const sign = it.kind === 'income' ? 1 : -1;
-      cash += sign * v * grown(growthOf(it, r), k);
+      invested += sign * v * grown(growthOf(it, r), k);
     }
-    const assets = assetsAt(month);
-    out.push({ month, value: cash + assets });
+    out.push({ month, value: rest + invested + assetsAt(month), gain });
   }
   return out;
 }
@@ -159,12 +167,4 @@ export function project(
 /** Сумма статьи в среднем за месяц, в первый год прогноза. */
 export function perMonth(item: ProjItem, conv: (cents: number, currency: string) => number): number {
   return conv(item.amount, item.currency) / item.every;
-}
-
-/** Ближайший платёж редкой статьи в день today или позже. */
-export function nextDue(item: ProjItem, today: string): string | null {
-  if (item.every <= 1 || !/^\d{4}-\d{2}-\d{2}$/.test(item.next)) return null;
-  let d = item.next;
-  while (d < today) d = shiftMonth(d.slice(0, 7), item.every) + d.slice(7);
-  return d;
 }

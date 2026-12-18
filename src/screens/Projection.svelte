@@ -7,13 +7,11 @@
   import ProjectionChart from '../components/ProjectionChart.svelte';
   import { netWorthSeries } from '../lib/analytics';
   import { colors } from '../lib/colors.svelte';
-  import { formatDateShort, formatMoney, formatMonth, localDate, shiftMonth } from '../lib/format';
+  import { formatMoney, formatMonth, localDate, shiftMonth } from '../lib/format';
   import { isTaxCategory, topCategory } from '../lib/model';
   import {
     assetTracks,
     assetValueAtEnd,
-    monthsBetween,
-    nextDue,
     perMonth,
     project,
     readProjection,
@@ -33,23 +31,29 @@
   const conv = (cents: number, from: string) => (p ? (rates.convert(cents, from, cur, p.built) ?? 0) : 0);
   const tracks = $derived(assetTracks(m));
 
-  // Рост доходов и инфляция расходов, % в год: по умолчанию из файла, на экране можно поменять (хранится на устройстве).
-  const fileRate = (kind: 'income' | 'expense') => {
-    const g = p?.items.find((i) => i.kind === kind)?.growth ?? 0;
-    return Math.round(g * 1000) / 10;
-  };
-  const growthPct = $derived(app.settings.forecastGrowth ?? fileRate('income'));
-  const inflationPct = $derived(app.settings.forecastInflation ?? fileRate('expense'));
-  const rateSet = $derived<Rates>({ income: growthPct / 100, expense: inflationPct / 100 });
+  // Брокерские счета: на них идёт всё отложенное.
+  const investAccounts = $derived(m.accounts.filter((a) => a.kind === 'investment' && !a.archived));
+  const investName = $derived(investAccounts.length === 1 ? investAccounts[0].name : 'вложений');
+
+  // Рост зарплаты, инфляция и доходность, % в год: по умолчанию из файла, на экране можно поменять (хранится на устройстве).
+  type KnobKey = 'forecastGrowth' | 'forecastInflation' | 'forecastReturn';
+  const pct = (g: number) => Math.round(g * 1000) / 10;
+  const knobs = $derived.by(() => {
+    const list: { key: KnobKey; label: string; file: number }[] = [
+      { key: 'forecastGrowth', label: 'Рост зарплаты', file: pct(p?.items.find((i) => i.kind === 'income')?.growth ?? 0) },
+      { key: 'forecastInflation', label: 'Инфляция расходов', file: pct(p?.items.find((i) => i.kind === 'expense')?.growth ?? 0) },
+      { key: 'forecastReturn', label: `Доходность ${investName}`, file: pct(p?.invest ?? 0) },
+    ];
+    return list.map((k) => ({ ...k, value: app.settings[k.key] ?? k.file }));
+  });
+  const knob = (key: KnobKey) => knobs.find((k) => k.key === key)!.value;
+  const rateSet = $derived<Rates>({ income: knob('forecastGrowth') / 100, expense: knob('forecastInflation') / 100 });
   const STEP = 0.5;
-  function bump(key: 'forecastGrowth' | 'forecastInflation', current: number, dir: 1 | -1) {
+  function bump(key: KnobKey, current: number, dir: 1 | -1) {
     const v = Math.round((current + dir * STEP) * 10) / 10;
     app.saveSettings({ [key]: Math.max(-20, Math.min(50, v)) });
   }
-  const changed = $derived(
-    (app.settings.forecastGrowth != null && app.settings.forecastGrowth !== fileRate('income')) ||
-      (app.settings.forecastInflation != null && app.settings.forecastInflation !== fileRate('expense')),
-  );
+  const changed = $derived(knobs.some((k) => k.value !== k.file));
   const pctText = (v: number) => `${v.toLocaleString('ru')}%`;
 
   // Факт: капитал на конец каждого месяца с первой записи.
@@ -71,7 +75,10 @@
     if (!p || !rates.data) return [];
     const s = actual.find((a) => a.month === start);
     if (!s) return [];
-    return project(p, tracks, conv, start, s.value, until, rateSet);
+    const ids = new Set(investAccounts.map((a) => a.id));
+    const investStart =
+      netWorthSeries(m, (c, from, date) => rates.convert(c, from, cur, date), [start], (id) => ids.has(id))[0]?.value ?? 0;
+    return project(p, tracks, conv, start, s.value, until, rateSet, investStart, knob('forecastReturn') / 100);
   });
 
   const chart = $derived.by(() => {
@@ -102,7 +109,11 @@
         12,
     }));
     const declineSum = decline.reduce((s, d) => s + d.amount, 0);
-    return { income, expense, save: income - expense, decline, declineSum };
+    // Доход брокерских счетов — в среднем за первый год.
+    const year = points.slice(1, 13);
+    const gain = year.length ? year.reduce((s, x) => s + x.gain, 0) / year.length : 0;
+    const save = income - expense;
+    return { income, expense, save, decline, declineSum, gain, grow: save + gain - declineSum };
   });
 
   // Факт за последние 3 полных месяца: траты без налогов и без снижения стоимости имущества.
@@ -152,14 +163,6 @@
   // Факт только по статьям прогноза: разовые траты вроде переезда в прогноз не входят и здесь не считаются.
   const factTotal = $derived(groups.reduce((s, g) => s + g.fact, 0));
 
-  const upcoming = $derived.by(() => {
-    if (!p) return [];
-    return p.items
-      .map((it) => ({ it, date: nextDue(it, today) }))
-      .filter((x): x is { it: ProjItem; date: string } => !!x.date && monthsBetween(thisMonth, x.date.slice(0, 7)) < 12)
-      .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
-  });
-
   let open = $state<Set<string>>(new Set());
   function toggle(id: string) {
     const s = new Set(open);
@@ -200,26 +203,20 @@
     </div>
 
     <div class="card knobs">
-      <div class="knob">
-        <span>Рост зарплаты</span>
-        <span class="step">
-          <button onclick={() => bump('forecastGrowth', growthPct, -1)} aria-label="Меньше"><Icon name="minus" size={18} /></button>
-          <span class="num val">{pctText(growthPct)}</span>
-          <button onclick={() => bump('forecastGrowth', growthPct, 1)} aria-label="Больше"><Icon name="plus" size={18} /></button>
-        </span>
-      </div>
-      <div class="knob">
-        <span>Инфляция расходов</span>
-        <span class="step">
-          <button onclick={() => bump('forecastInflation', inflationPct, -1)} aria-label="Меньше"><Icon name="minus" size={18} /></button>
-          <span class="num val">{pctText(inflationPct)}</span>
-          <button onclick={() => bump('forecastInflation', inflationPct, 1)} aria-label="Больше"><Icon name="plus" size={18} /></button>
-        </span>
-      </div>
+      {#each knobs as k (k.key)}
+        <div class="knob">
+          <span>{k.label}</span>
+          <span class="step">
+            <button onclick={() => bump(k.key, k.value, -1)} aria-label="Меньше"><Icon name="minus" size={18} /></button>
+            <span class="num val">{pctText(k.value)}</span>
+            <button onclick={() => bump(k.key, k.value, 1)} aria-label="Больше"><Icon name="plus" size={18} /></button>
+          </span>
+        </div>
+      {/each}
       <p class="sub muted">
         В год, в евро.{#if changed}
-          <button class="link" onclick={() => app.saveSettings({ forecastGrowth: null, forecastInflation: null })}>
-            Вернуть как в прогнозе: {pctText(fileRate('income'))} и {pctText(fileRate('expense'))}
+          <button class="link" onclick={() => app.saveSettings({ forecastGrowth: null, forecastInflation: null, forecastReturn: null })}>
+            Вернуть как в прогнозе: {knobs.map((k) => pctText(k.file)).join(', ')}
           </button>{/if}
       </p>
     </div>
@@ -238,16 +235,20 @@
         <span>Откладываю {month.income ? `· ${Math.round((month.save / month.income) * 100)}%` : ''}</span>
         <span class="num" class:pos={month.save > 0} class:neg={month.save < 0}>{money(month.save, { plus: true })}</span>
       </div>
+      {#if investAccounts.length}
+        <div class="row"><span>{investName} приносит</span><span class="num" class:pos={month.gain > 0}>{money(month.gain, { plus: true })}</span></div>
+      {/if}
       {#each month.decline as d (d.name)}
         <div class="row"><span>{d.name} дешевеет</span><span class="num">{money(-d.amount, { plus: true })}</span></div>
       {/each}
-      {#if month.decline.length}
-        <div class="row strong">
-          <span>Капитал растёт</span>
-          <span class="num" class:pos={month.save - month.declineSum > 0}>{money(month.save - month.declineSum, { plus: true })}</span>
-        </div>
-      {/if}
-      <p class="sub muted">Редкие платежи — в среднем за месяц. Зарплата и цены — в первый год прогноза, дальше растут на проценты выше.</p>
+      <div class="row strong">
+        <span>Капитал растёт</span>
+        <span class="num" class:pos={month.grow > 0} class:neg={month.grow < 0}>{money(month.grow, { plus: true })}</span>
+      </div>
+      <p class="sub muted">
+        {investAccounts.length ? `Отложенное каждый месяц идёт на ${investName}. ` : ''}Редкие платежи, доход {investName} и снижение стоимости
+        машины — в среднем за первый год прогноза.
+      </p>
     </div>
 
     <div class="card list">
@@ -295,26 +296,6 @@
         <span class="chev"></span>
       </div>
       <p class="sub muted">Факт — в среднем за месяц, {factLabel}, по тем же статьям.</p>
-    </div>
-
-    {#if upcoming.length}
-      <div class="card list">
-        <h3 class="ttl">Редкие платежи за год</h3>
-        {#each upcoming as { it, date } (it.name)}
-          <div class="row">
-            <span><span class="muted date">{formatDateShort(date)}</span> {it.name}</span>
-            <span class="num">{native(it)}<span class="muted">{approx(it)}</span></span>
-          </div>
-        {/each}
-      </div>
-    {/if}
-
-    <div class="card list">
-      <h3 class="ttl">На чём держится прогноз</h3>
-      <ul class="assume">
-        {#each p.assumptions as a (a)}<li>{a}</li>{/each}
-      </ul>
-      <p class="sub muted">Собран {formatDateShort(p.built)}. Пересобрать — попросить Claude.</p>
     </div>
   {/if}
 </div>
@@ -468,21 +449,9 @@
     gap: 12px;
     font-size: 14px;
   }
-  .date {
-    display: inline-block;
-    min-width: 92px;
-  }
   .sub {
     margin: 8px 16px 0;
     font-size: 12.5px;
-  }
-  .assume {
-    margin: 0;
-    padding: 0 16px 0 34px;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    font-size: 14px;
   }
   .pos {
     color: var(--pos);

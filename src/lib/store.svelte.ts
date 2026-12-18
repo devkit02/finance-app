@@ -17,6 +17,8 @@ export interface Settings {
   /** Прогноз: рост доходов и инфляция расходов, % в год. null — как в projection.csv. */
   forecastGrowth?: number | null;
   forecastInflation?: number | null;
+  /** Прогноз: доходность брокерских счетов, % в год. null — как в projection.csv. */
+  forecastReturn?: number | null;
 }
 
 export interface Snapshot {
