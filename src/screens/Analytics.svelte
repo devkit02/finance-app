@@ -2,6 +2,7 @@
   import Donut from '../components/Donut.svelte';
   import Header from '../components/Header.svelte';
   import Icon from '../components/Icon.svelte';
+  import NoData from '../components/NoData.svelte';
   import ScopeSheet from '../components/ScopeSheet.svelte';
   import {
     averageBefore,
@@ -160,7 +161,7 @@
   </div>
 
   {#if !app.snapshot}
-    <p class="muted center">Данные ещё не загружены.</p>
+    <NoData />
   {:else}
     {#if !rates.data}
       <p class="warnbox">{rates.failed ? 'Не удалось загрузить курсы валют: суммы в других валютах не учтены.' : 'Загружаю курсы валют…'}</p>

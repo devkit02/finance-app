@@ -4,6 +4,7 @@
 
   import Header from '../components/Header.svelte';
   import Icon from '../components/Icon.svelte';
+  import NoData from '../components/NoData.svelte';
   import ProjectionChart from '../components/ProjectionChart.svelte';
   import { netWorthSeries } from '../lib/analytics';
   import { colors } from '../lib/colors.svelte';
@@ -184,7 +185,7 @@
 
 <div class="page">
   {#if !app.snapshot}
-    <div class="empty card"><h3>Загружаю данные…</h3></div>
+    <NoData />
   {:else if !p}
     <div class="empty card">
       <h3>Прогноза пока нет</h3>

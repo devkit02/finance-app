@@ -5,6 +5,7 @@
   import Header from '../components/Header.svelte';
   import FlowChart from '../components/FlowChart.svelte';
   import LineChart from '../components/LineChart.svelte';
+  import NoData from '../components/NoData.svelte';
   import { monthSeries, netWorthSeries } from '../lib/analytics';
   import { formatMoney, shiftMonth } from '../lib/format';
   import { isHolding, isMoneyAccount, type Account, type Txn } from '../lib/model';
@@ -51,7 +52,7 @@
 
 <div class="page">
   {#if !app.snapshot}
-    <div class="empty card"><h3>Загружаю данные…</h3></div>
+    <NoData />
   {:else if groups}
     <div class="hero">
       <span class="muted">Сейчас</span>
@@ -126,9 +127,5 @@
   }
   .flows {
     margin-top: 12px;
-  }
-  .empty {
-    padding: 24px;
-    text-align: center;
   }
 </style>

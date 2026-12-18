@@ -5,6 +5,7 @@
   import AssetChart from '../components/AssetChart.svelte';
   import Header from '../components/Header.svelte';
   import Icon from '../components/Icon.svelte';
+  import NoData from '../components/NoData.svelte';
   import { assetCurve, assetPlan, derivedRows, diffDerived, monthIndex, ownRows, valueAt } from '../lib/asset';
   import { centsToInput, centsToStr, currencySymbol, formatDateShort, formatMoney, parseUserAmount, plural, shiftMonth } from '../lib/format';
   import { router } from '../lib/router.svelte';
@@ -130,7 +131,7 @@
 
 <div class="page">
   {#if !app.snapshot}
-    <div class="empty card"><h3>Загружаю данные…</h3></div>
+    <NoData />
   {:else if !acc || !plan}
     <div class="empty card">
       <h3>Нет описания</h3>
