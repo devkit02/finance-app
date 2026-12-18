@@ -7,7 +7,7 @@
   import LineChart from '../components/LineChart.svelte';
   import NoData from '../components/NoData.svelte';
   import { monthSeries, netWorthSeries } from '../lib/analytics';
-  import { formatMoney, shiftMonth } from '../lib/format';
+  import { formatMoney, monthList } from '../lib/format';
   import { isHolding, isMoneyAccount, type Account, type Txn } from '../lib/model';
   import { rates } from '../lib/rates.svelte';
   import { router } from '../lib/router.svelte';
@@ -36,9 +36,7 @@
 
   const series = $derived.by(() => {
     if (!rates.data || !m.txns.length) return [];
-    const list: string[] = [];
-    for (let k = m.firstDate.slice(0, 7); k <= thisMonth; k = shiftMonth(k, 1)) list.push(k);
-    return netWorthSeries(m, (c, from, date) => rates.convert(c, from, cur, date), list);
+    return netWorthSeries(m, (c, from, date) => rates.convert(c, from, cur, date), monthList(m.firstDate.slice(0, 7), thisMonth));
   });
   // Доходы и расходы по месяцам, все счета и категории: разница между ними — сколько прибавилось к капиталу.
   const flows = $derived.by(() => {

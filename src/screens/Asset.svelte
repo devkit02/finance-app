@@ -7,7 +7,7 @@
   import Icon from '../components/Icon.svelte';
   import NoData from '../components/NoData.svelte';
   import { assetCurve, assetPlan, derivedRows, diffDerived, monthIndex, ownRows, valueAt } from '../lib/asset';
-  import { centsToInput, centsToStr, currencySymbol, formatDateShort, formatMoney, parseUserAmount, plural, shiftMonth } from '../lib/format';
+  import { centsToInput, centsToStr, currencySymbol, formatDateShort, formatMoney, monthList, parseUserAmount, plural } from '../lib/format';
   import { router } from '../lib/router.svelte';
   import { app } from '../lib/store.svelte';
   import { ui } from '../lib/ui.svelte';
@@ -67,9 +67,7 @@
 
   const chart = $derived.by(() => {
     if (!plan || !curve) return null;
-    const first = plan.buyDate.slice(0, 7);
-    const months: string[] = [];
-    for (let k = first; k <= curve.horizon; k = shiftMonth(k, 1)) months.push(k);
+    const months = monthList(plan.buyDate.slice(0, 7), curve.horizon);
     const sorted = [...own].sort((a, b) => (a.t.date < b.t.date ? -1 : 1));
     let j = 0;
     let acc = 0;

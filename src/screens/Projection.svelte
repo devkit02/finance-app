@@ -8,7 +8,7 @@
   import ProjectionChart from '../components/ProjectionChart.svelte';
   import { netWorthSeries } from '../lib/analytics';
   import { colors } from '../lib/colors.svelte';
-  import { formatMoney, formatMonth, shiftMonth } from '../lib/format';
+  import { formatMoney, formatMonth, monthList, shiftMonth } from '../lib/format';
   import { isTaxCategory, topCategory } from '../lib/model';
   import {
     assetTracks,
@@ -59,9 +59,7 @@
   // Факт: капитал на конец каждого месяца с первой записи.
   const actual = $derived.by(() => {
     if (!rates.data || !m.txns.length) return [];
-    const list: string[] = [];
-    for (let k = m.firstDate.slice(0, 7); k <= thisMonth; k = shiftMonth(k, 1)) list.push(k);
-    return netWorthSeries(m, (c, from, date) => rates.convert(c, from, cur, date), list);
+    return netWorthSeries(m, (c, from, date) => rates.convert(c, from, cur, date), monthList(m.firstDate.slice(0, 7), thisMonth));
   });
 
   // Прогноз — с конца месяца перед сборкой: последнего полного месяца, по которому он собран.
@@ -83,10 +81,7 @@
 
   const chart = $derived.by(() => {
     if (!points.length || !actual.length) return null;
-    const first = actual[0].month;
-    const last = points[points.length - 1].month;
-    const months: string[] = [];
-    for (let k = first; k <= last; k = shiftMonth(k, 1)) months.push(k);
+    const months = monthList(actual[0].month, points[points.length - 1].month);
     const fact = new Map(actual.map((a) => [a.month, a.value]));
     const plan = new Map(points.map((x) => [x.month, x]));
     return {

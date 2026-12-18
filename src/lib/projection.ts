@@ -6,7 +6,7 @@
 // оценке из assets.csv. Остальные счета не растут и не падают.
 
 import { assetCurve, assetPlan, monthIndex, shareAt, valueAt, type AssetCurve, type AssetPlan } from './asset';
-import { parseCents, shiftMonth } from './format';
+import { monthsBetween, parseCents, shiftMonth } from './format';
 import type { Model } from './model';
 
 export interface ProjItem {
@@ -61,13 +61,6 @@ export function readProjection(m: Model): Projection | null {
   const day = /^\d{4}-\d{2}-\d{2}$/;
   if (!day.test(built) || !day.test(until) || until <= built || !items.length) return null;
   return { built, until: until.slice(0, 7), items, invest };
-}
-
-/** Сколько месяцев от a до b («2026-11» → «2027-02» = 3). */
-export function monthsBetween(a: string, b: string): number {
-  const [ya, ma] = a.split('-').map(Number);
-  const [yb, mb] = b.split('-').map(Number);
-  return (yb - ya) * 12 + (mb - ma);
 }
 
 /** Платится ли статья в месяце month. Ежемесячная — всегда, редкая — в месяц next и через каждые every месяцев. */

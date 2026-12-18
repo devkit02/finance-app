@@ -5,7 +5,7 @@
 // Переводы и начальные остатки в доходы и расходы не входят.
 
 import { monthRange, periodLabel } from './filter';
-import { addDays, dateFromIso, formatMonthShort, localDate, shiftMonth } from './format';
+import { addDays, dateFromIso, formatMonthShort, localDate, monthsBetween, shiftMonth } from './format';
 import { isLeaf, isTaxCategory, type Model, type Txn } from './model';
 
 // ---- Период: любые две даты включительно; пустые границы — всё время ----
@@ -13,13 +13,6 @@ import { isLeaf, isTaxCategory, type Model, type Txn } from './model';
 /** Разница в днях: b − a. */
 export function dayDiff(a: string, b: string): number {
   return Math.round((dateFromIso(b).getTime() - dateFromIso(a).getTime()) / 86_400_000);
-}
-
-/** Разница в месяцах между ключами «2026-12». */
-export function monthsBetween(a: string, b: string): number {
-  const [ya, ma] = a.split('-').map(Number);
-  const [yb, mb] = b.split('-').map(Number);
-  return (yb - ya) * 12 + (mb - ma);
 }
 
 /** Сколько целых месяцев в периоде, если он начинается первого числа и кончается последним днём месяца. */

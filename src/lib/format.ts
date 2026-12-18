@@ -127,12 +127,22 @@ export function formatMonthShort(key: string): string {
   return monthShortFmt.format(new Date(y, m - 1, 1)).replace('.', '');
 }
 
-export function monthKey(date: string): string {
-  return date.slice(0, 7);
-}
-
 export function shiftMonth(key: string, delta: number): string {
   const [y, m] = key.split('-').map(Number);
   const d = new Date(y, m - 1 + delta, 1);
   return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`;
+}
+
+/** Сколько месяцев от a до b («2026-11» → «2027-02» = 3). */
+export function monthsBetween(a: string, b: string): number {
+  const [ya, ma] = a.split('-').map(Number);
+  const [yb, mb] = b.split('-').map(Number);
+  return (yb - ya) * 12 + (mb - ma);
+}
+
+/** Месяцы от from до to включительно. */
+export function monthList(from: string, to: string): string[] {
+  const out: string[] = [];
+  for (let k = from; k <= to; k = shiftMonth(k, 1)) out.push(k);
+  return out;
 }
