@@ -5,13 +5,12 @@
   import { rangePresets } from '../lib/analytics';
   import { colors } from '../lib/colors.svelte';
   import { currencySymbol, localDate } from '../lib/format';
-  import { monthRange } from '../lib/filter';
+  import { addCategory, monthRange } from '../lib/filter';
   import { categoryLabel, topCategory, type Model } from '../lib/model';
   import type { ScopeValue } from '../lib/scope.svelte';
-  import CategoryPicker from './CategoryPicker.svelte';
+  import CategoryTabsPicker from './CategoryTabsPicker.svelte';
   import Icon from './Icon.svelte';
   import Sheet from './Sheet.svelte';
-  import TypeMark from './TypeMark.svelte';
 
   let { m, initial, onapply, onclose }: { m: Model; initial: ScopeValue; onapply: (v: ScopeValue) => void; onclose: () => void } =
     $props();
@@ -20,7 +19,6 @@
   let picking = $state<'expense' | 'income' | null>(null);
   let showArchived = $state(untrack(() => initial.excludedAccounts.some((id) => m.accountById.get(id)?.archived)));
   const presets = rangePresets();
-  const PICK_TYPES = ['expense', 'income'] as const;
 
   const active = $derived(m.accounts.filter((a) => !a.archived));
   const archived = $derived(m.accounts.filter((a) => a.archived));
@@ -31,9 +29,7 @@
   }
 
   function excludeCategory(id: string) {
-    if (!v.excludedCategories.some((c) => id === c || id.startsWith(c + '.'))) {
-      v.excludedCategories = [...v.excludedCategories.filter((c) => !c.startsWith(id + '.')), id];
-    }
+    v.excludedCategories = addCategory(v.excludedCategories, id);
     picking = null;
   }
 
@@ -47,16 +43,7 @@
 
 <Sheet title={picking ? 'Не учитывать категорию' : 'Что считать'} {onclose} view={picking}>
   {#if picking}
-    <div class="seg" role="tablist">
-      {#each PICK_TYPES as k (k)}
-        <button role="tab" aria-selected={picking === k} class:on={picking === k} onclick={() => (picking = k)}>
-          <TypeMark type={k} size={20} muted={picking !== k} />{k === 'expense' ? 'Расходы' : 'Доходы'}
-        </button>
-      {/each}
-    </div>
-    {#key picking}
-      <CategoryPicker {m} type={picking} selected={null} groups onpick={excludeCategory} onback={() => (picking = null)} />
-    {/key}
+    <CategoryTabsPicker {m} type={picking} ontype={(k) => (picking = k)} onpick={excludeCategory} onback={() => (picking = null)} />
   {:else}
     <div class="form">
       <section>
@@ -205,29 +192,6 @@
   }
   .neg {
     color: var(--neg);
-  }
-  .seg {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    padding: 3px;
-    margin-bottom: 8px;
-    border-radius: 12px;
-    background: var(--surface-3);
-  }
-  .seg button {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    height: 38px;
-    border-radius: 9px;
-    font-weight: 600;
-    color: var(--text-2);
-  }
-  .seg button.on {
-    background: var(--surface);
-    color: var(--text);
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
   }
   .actions {
     display: flex;

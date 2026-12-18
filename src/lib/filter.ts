@@ -29,6 +29,15 @@ export function emptyFilter(): Filter {
 
 const list = (s: string | undefined) => (s ? s.split(',').filter(Boolean) : []);
 
+/** Категория id — это сама c или одна из её подкатегорий. */
+export const inCategory = (id: string, c: string) => id === c || id.startsWith(c + '.');
+
+/** Добавляет категорию в список выбранных: группа заменяет свои подкатегории, подкатегория внутри выбранной группы не нужна. */
+export function addCategory(list: string[], id: string): string[] {
+  if (list.some((c) => inCategory(id, c))) return list;
+  return [...list.filter((c) => !inCategory(c, id)), id];
+}
+
 export function monthRange(month: string): { from: string; to: string } {
   return { from: month + '-01', to: addDays(shiftMonth(month, 1) + '-01', -1) };
 }
@@ -93,7 +102,7 @@ export function matcher(m: Model, f: Filter): (t: Txn) => boolean {
     if (types.size && !types.has(t.type)) return false;
     if (f.from && t.date < f.from) return false;
     if (f.to && t.date > f.to) return false;
-    if (f.categories.length && !f.categories.some((c) => t.category === c || t.category.startsWith(c + '.'))) return false;
+    if (f.categories.length && !f.categories.some((c) => inCategory(t.category, c))) return false;
     if (f.tags.length && !f.tags.some((x) => t.tags.includes(x))) return false;
     if (q && !norm(t.note + ' ' + t.counterparty).includes(q)) return false;
     return sideOk(t.account, t.amount) || (!!t.toAccount && sideOk(t.toAccount, t.toAmount));

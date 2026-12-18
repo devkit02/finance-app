@@ -2,7 +2,7 @@
 // исключённые счета и категории запоминаются на устройстве: разовую трату вроде переезда
 // не нужно выключать заново при каждом открытии.
 
-import { monthRange } from './filter';
+import { inCategory, monthRange } from './filter';
 import { localDate } from './format';
 import type { Model, Txn } from './model';
 
@@ -59,8 +59,7 @@ export const scope = new Scope();
 export function scopeMatcher(v: Pick<ScopeValue, 'excludedAccounts' | 'excludedCategories'>): (t: Txn) => boolean {
   const accounts = new Set(v.excludedAccounts);
   const cats = v.excludedCategories;
-  return (t) =>
-    !accounts.has(t.account) && !(t.category && cats.some((c) => t.category === c || t.category.startsWith(c + '.')));
+  return (t) => !accounts.has(t.account) && !(t.category && cats.some((c) => inCategory(t.category, c)));
 }
 
 /** Существующие в данных исключения: удалённые счета и категории не считаются. */
