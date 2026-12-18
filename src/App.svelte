@@ -49,8 +49,8 @@
   {/if}
 
   <main>
-    {#if router.path === '/ops'}
-      <Transactions />
+    {#if router.path === '/accounts'}
+      <Accounts />
     {:else if router.path === '/stats'}
       <Analytics />
     {:else if router.path === '/capital'}
@@ -64,7 +64,7 @@
     {:else if router.path === '/settings'}
       <Settings />
     {:else}
-      <Accounts />
+      <Transactions />
     {/if}
   </main>
 

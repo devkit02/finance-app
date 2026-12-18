@@ -176,6 +176,7 @@ textarea {
   padding: 0 20px;
   border-radius: 14px;
   font-weight: 600;
+  text-decoration: none;
   background: var(--surface-2);
   transition: transform 0.1s ease, opacity 0.15s ease;
 }

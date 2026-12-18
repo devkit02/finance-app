@@ -1,4 +1,7 @@
 // Навигация через hash: #/ops?account=mono-eur. Работает на GitHub Pages без настроек сервера.
+// Без адреса открываются операции: чаще всего приложение открывают, чтобы записать расход.
+
+const HOME = '/ops';
 
 class Router {
   path = $state('/');
@@ -10,9 +13,8 @@ class Router {
   }
 
   private read(): void {
-    const h = location.hash.slice(1) || '/';
-    const [p, q = ''] = h.split('?');
-    this.path = p || '/';
+    const [p, q = ''] = location.hash.slice(1).split('?');
+    this.path = p && p !== '/' ? p : HOME;
     this.params = Object.fromEntries(new URLSearchParams(q));
   }
 

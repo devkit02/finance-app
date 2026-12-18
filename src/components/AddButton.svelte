@@ -20,7 +20,7 @@
     open = false;
   });
 
-  const onAccounts = $derived(router.path === '/');
+  const onAccounts = $derived(router.path === '/accounts');
 
   function press() {
     if (onAccounts) ui.newAccount = true;

@@ -59,7 +59,7 @@
     </div>
 
     <div class="card list">
-      <a class="row" href="#/">
+      <a class="row" href="#/accounts">
         <span>Деньги на счетах</span>
         <span class="num">{formatMoney(groups.money, cur, { cents: 'never' })}</span>
       </a>

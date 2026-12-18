@@ -2,6 +2,7 @@
   import FilterSheet from '../components/FilterSheet.svelte';
   import Header from '../components/Header.svelte';
   import Icon from '../components/Icon.svelte';
+  import NoData from '../components/NoData.svelte';
   import TxnRow from '../components/TxnRow.svelte';
   import TypeMark from '../components/TypeMark.svelte';
   import { filterChips, filterParams, matcher, parseFilter, type Filter } from '../lib/filter';
@@ -113,7 +114,7 @@
   const title = $derived(account ? `${account.name} ${account.currency}` : 'Операции');
 </script>
 
-<Header {title} back={account ? '#/' : undefined}>
+<Header {title} back={account ? '#/accounts' : undefined}>
   {#snippet actions()}
     {#if app.snapshot}
       <button class="filter-btn" class:on={chips.length > 0} onclick={() => (filterOpen = true)} aria-label="Фильтр">
@@ -163,7 +164,7 @@
   {/if}
 
   {#if !app.snapshot}
-    <p class="muted center">Данные ещё не загружены.</p>
+    <NoData />
   {:else if filtered.length === 0}
     <p class="muted center">Ничего не найдено.</p>
   {:else}
