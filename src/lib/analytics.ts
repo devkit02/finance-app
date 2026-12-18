@@ -1,10 +1,11 @@
 // Расчёты для аналитики. Суммы уже пересчитаны в валюту показа функцией val.
 // Расходы — строки expense (возвраты уменьшают траты категории), доходы — income.
+// Налоги (isTaxCategory) — не траты: они вычитаются из доходов, доходы показываются чистыми.
 // Переводы и начальные остатки в доходы и расходы не входят.
 
 import { monthRange, periodLabel } from './filter';
 import { addDays, dateFromIso, formatMonthShort, localDate, monthKey, shiftMonth } from './format';
-import { isLeaf, type Model, type Txn } from './model';
+import { isLeaf, isTaxCategory, type Model, type Txn } from './model';
 
 // ---- Период: любые две даты включительно; пустые границы — всё время ----
 
@@ -66,9 +67,12 @@ export function rangePresets(): { label: string; from: string; to: string }[] {
 export type Val = (t: Txn) => number | null;
 
 export interface Totals {
-  /** Траты (положительное число). */
+  /** Траты (положительное число), без налогов. */
   expense: number;
+  /** Доходы после налогов. */
   income: number;
+  /** Налоги (положительное число — заплачено), уже вычтены из income. */
+  taxes: number;
   /** Операций без курса пересчёта. */
   missing: number;
 }
@@ -76,6 +80,7 @@ export interface Totals {
 export function totals(txns: Txn[], val: Val): Totals {
   let expense = 0;
   let income = 0;
+  let taxes = 0;
   let missing = 0;
   for (const t of txns) {
     if (t.type !== 'expense' && t.type !== 'income') continue;
@@ -84,10 +89,13 @@ export function totals(txns: Txn[], val: Val): Totals {
       missing++;
       continue;
     }
-    if (t.type === 'expense') expense -= v;
-    else income += v;
+    if (t.type === 'income') income += v;
+    else if (isTaxCategory(t.category)) {
+      income += v;
+      taxes -= v;
+    } else expense -= v;
   }
-  return { expense, income, missing };
+  return { expense, income, taxes, missing };
 }
 
 export interface CatNode {
@@ -98,11 +106,14 @@ export interface CatNode {
   children: CatNode[];
 }
 
-/** Дерево категорий с суммами за выбранные операции, по убыванию. */
+/** Дерево категорий с суммами за выбранные операции, по убыванию.
+ *  Налоги — не в расходах, а в доходах отрицательной строкой. */
 export function categoryTree(m: Model, txns: Txn[], val: Val, type: 'expense' | 'income'): CatNode[] {
   const leaf = new Map<string, number>();
   for (const t of txns) {
-    if (t.type !== type || !t.category) continue;
+    if (!t.category) continue;
+    const tax = t.type === 'expense' && isTaxCategory(t.category);
+    if (type === 'expense' ? t.type !== 'expense' || tax : t.type !== 'income' && !tax) continue;
     const v = val(t);
     if (v == null) continue;
     leaf.set(t.category, (leaf.get(t.category) ?? 0) + (type === 'expense' ? -v : v));
@@ -130,7 +141,9 @@ export function categoryTree(m: Model, txns: Txn[], val: Val, type: 'expense' | 
 
 export interface MonthPoint {
   month: string;
+  /** Траты без налогов. */
   expense: number;
+  /** Доходы после налогов. */
   income: number;
 }
 
@@ -148,8 +161,8 @@ export function monthSeries(m: Model, val: Val, endMonth: string, count: number,
     if (!p || (filter && !filter(t))) continue;
     const v = val(t);
     if (v == null) continue;
-    if (t.type === 'expense') p.expense -= v;
-    else p.income += v;
+    if (t.type === 'income' || isTaxCategory(t.category)) p.income += v;
+    else p.expense -= v;
   }
   return [...map.values()];
 }

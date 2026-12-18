@@ -51,6 +51,12 @@ export interface Account {
   index: number;
 }
 
+/** Налоги с дохода: в аналитике и на капитале вычитаются из доходов, а не считаются тратами. В данных это расходы. */
+export const TAX_CATEGORY = 'taxes';
+export function isTaxCategory(id: string): boolean {
+  return id === TAX_CATEGORY || id.startsWith(TAX_CATEGORY + '.');
+}
+
 export interface Category {
   id: string;
   name: string;

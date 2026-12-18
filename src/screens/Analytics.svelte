@@ -14,7 +14,7 @@
   } from '../lib/analytics';
   import { colors } from '../lib/colors.svelte';
   import { formatDateShort, formatMoney, localDate } from '../lib/format';
-  import { categoryLabel, type Txn } from '../lib/model';
+  import { categoryLabel, isTaxCategory, type Txn } from '../lib/model';
   import { rates } from '../lib/rates.svelte';
   import { router } from '../lib/router.svelte';
   import { activeExclusions, scope, scopeMatcher, type ScopeValue } from '../lib/scope.svelte';
@@ -188,6 +188,12 @@
         </span>
       </button>
     </div>
+    {#if tot.taxes}
+      <p class="sub muted">
+        Доходы — после налогов: до налогов {formatMoney(tot.income + tot.taxes, cur, { cents: 'never' })}, налоги
+        {formatMoney(tot.taxes, cur, { cents: 'never' })}. В расходы налоги не входят.
+      </p>
+    {/if}
     {#if delta !== null}
       <p class="sub muted">В среднем {formatMoney(perDay, cur, { cents: 'never' })} в день · сравнение со средним за 6 месяцев до этого{monthShare < 1 ? ' на этот же день месяца' : ''}</p>
     {:else if perMonth !== null}
@@ -206,7 +212,7 @@
             <button
               class="cat"
               class:sel={selected === n.id}
-              onclick={() => (hasKids ? toggle(n.id) : ops({ category: n.id, type: flow }))}>
+              onclick={() => (hasKids ? toggle(n.id) : ops({ category: n.id, type: isTaxCategory(n.id) ? 'expense' : flow }))}>
               <span class="sw" style:background={colors.of(n.id)}></span>
               <span class="cname">{n.name}</span>
               <span class="cval num">{money(n.amount)}</span>
@@ -216,7 +222,10 @@
             </button>
             {#if hasKids && open.has(n.id)}
               {#each n.children as c (c.id)}
-                <button class="cat child" class:sel={selected === c.id} onclick={() => ops({ category: c.id, type: flow })}>
+                <button
+                  class="cat child"
+                  class:sel={selected === c.id}
+                  onclick={() => ops({ category: c.id, type: isTaxCategory(c.id) ? 'expense' : flow })}>
                   <span class="cname">{c.name}</span>
                   <span class="cval num">{money(c.amount)}</span>
                   <span class="cpct num">{pct(c.amount, n.amount)}%</span>
