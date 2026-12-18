@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Столбики по периодам (месяцам или годам). Выбранный — насыщенный, остальные приглушены.
+  // Столбики по периодам (месяцам или годам). Входящие в выбранный период — насыщенные, остальные приглушены.
   // Пунктир — среднее. Нажатие на столбик выбирает период.
 
   import { formatMoney } from '../lib/format';
@@ -15,8 +15,15 @@
     selected,
     average,
     onselect,
-  }: { items: Item[]; currency: string; selected?: string; average?: number | null; onselect?: (key: string) => void } =
-    $props();
+  }: {
+    items: Item[];
+    currency: string;
+    selected?: (key: string) => boolean;
+    average?: number | null;
+    onselect?: (key: string) => void;
+  } = $props();
+
+  const sel = (key: string) => selected?.(key) ?? false;
 
   const W = 340;
   const H = 170;
@@ -53,7 +60,8 @@
   let hover = $state<number | null>(null);
   const ticks = $derived(Array.from({ length: Math.round(scale.top / scale.step) + 1 }, (_, i) => i * scale.step));
   const labelEvery = $derived(items.length > 14 ? 3 : items.length > 8 ? 2 : 1);
-  const info = $derived(hover != null ? items[hover] : items.find((i) => i.key === selected));
+  const selItems = $derived(items.filter((i) => sel(i.key)));
+  const info = $derived(hover != null ? items[hover] : selItems.length === 1 ? selItems[0] : null);
 </script>
 
 <div class="wrap">
@@ -72,9 +80,9 @@
       <text x={PAD_L - 6} y={y(t * 100) + 4} class="tick" text-anchor="end">{compact.format(t)}</text>
     {/each}
     {#each items as it, i (it.key)}
-      <path d={bar(i, it.value)} class="bar" class:sel={it.key === selected} class:hov={hover === i} />
-      {#if i % labelEvery === 0 || it.key === selected}
-        <text x={PAD_L + i * slot + slot / 2} y={H - 6} class="xl" class:selx={it.key === selected} text-anchor="middle">{it.label}</text>
+      <path d={bar(i, it.value)} class="bar" class:sel={sel(it.key)} class:hov={hover === i} />
+      {#if i % labelEvery === 0 || (selItems.length === 1 && sel(it.key))}
+        <text x={PAD_L + i * slot + slot / 2} y={H - 6} class="xl" class:selx={sel(it.key)} text-anchor="middle">{it.label}</text>
       {/if}
       <rect
         x={PAD_L + i * slot}

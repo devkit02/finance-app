@@ -2,24 +2,65 @@
 // Расходы — строки expense (возвраты уменьшают траты категории), доходы — income.
 // Переводы и начальные остатки в доходы и расходы не входят.
 
-import { monthKey, shiftMonth } from './format';
+import { monthRange, periodLabel } from './filter';
+import { addDays, dateFromIso, formatMonthShort, localDate, monthKey, shiftMonth } from './format';
 import { isLeaf, type Model, type Txn } from './model';
 
-export type PeriodKind = 'month' | 'year' | 'all';
-export interface Period {
-  kind: PeriodKind;
-  /** «2026-12», «2026» или пусто для всего времени. */
-  key: string;
+// ---- Период: любые две даты включительно; пустые границы — всё время ----
+
+/** Разница в днях: b − a. */
+export function dayDiff(a: string, b: string): number {
+  return Math.round((dateFromIso(b).getTime() - dateFromIso(a).getTime()) / 86_400_000);
 }
 
-export function inPeriod(date: string, p: Period): boolean {
-  return p.kind === 'all' || date.startsWith(p.key);
+/** Разница в месяцах между ключами «2026-12». */
+export function monthsBetween(a: string, b: string): number {
+  const [ya, ma] = a.split('-').map(Number);
+  const [yb, mb] = b.split('-').map(Number);
+  return (yb - ya) * 12 + (mb - ma);
 }
 
-export function shiftPeriod(p: Period, delta: number): Period {
-  if (p.kind === 'month') return { kind: 'month', key: shiftMonth(p.key, delta) };
-  if (p.kind === 'year') return { kind: 'year', key: String(Number(p.key) + delta) };
-  return p;
+/** Сколько целых месяцев в периоде, если он начинается первого числа и кончается последним днём месяца. */
+export function wholeMonths(from: string, to: string): number | null {
+  if (!from || !to || from.slice(8) !== '01' || monthRange(to.slice(0, 7)).to !== to) return null;
+  return monthsBetween(from.slice(0, 7), to.slice(0, 7)) + 1;
+}
+
+/** Соседний период той же длины: целыми месяцами, если период из целых месяцев, иначе днями. */
+export function shiftRange(from: string, to: string, dir: 1 | -1): { from: string; to: string } {
+  const n = wholeMonths(from, to);
+  if (n) return { from: shiftMonth(from.slice(0, 7), dir * n) + '-01', to: monthRange(shiftMonth(to.slice(0, 7), dir * n)).to };
+  const len = dayDiff(from, to) + 1;
+  return { from: addDays(from, dir * len), to: addDays(to, dir * len) };
+}
+
+export function rangeLabel(from: string, to: string): string {
+  if (!from && !to) return 'Всё время';
+  const n = wholeMonths(from, to);
+  const oneYear = from.endsWith('-01-01') && to.endsWith('-12-31') && from.slice(0, 4) === to.slice(0, 4);
+  if (n && n > 1 && !oneYear) {
+    const f = (k: string) => `${formatMonthShort(k)} ${k.slice(0, 4)}`;
+    return `${f(from.slice(0, 7))} – ${f(to.slice(0, 7))}`;
+  }
+  return periodLabel(from, to);
+}
+
+/** Готовые периоды. 3, 6 и 12 месяцев — целые месяцы до текущего: неполный месяц не занижает среднее. */
+export function rangePresets(): { label: string; from: string; to: string }[] {
+  const today = localDate();
+  const month = today.slice(0, 7);
+  const year = Number(today.slice(0, 4));
+  const last = (n: number) => ({ from: shiftMonth(month, -n) + '-01', to: monthRange(shiftMonth(month, -1)).to });
+  return [
+    { label: 'Этот месяц', ...monthRange(month) },
+    { label: 'Прошлый месяц', ...monthRange(shiftMonth(month, -1)) },
+    { label: '3 месяца', ...last(3) },
+    { label: '6 месяцев', ...last(6) },
+    { label: '12 месяцев', ...last(12) },
+    { label: 'Этот год', from: `${year}-01-01`, to: `${year}-12-31` },
+    { label: 'Прошлый год', from: `${year - 1}-01-01`, to: `${year - 1}-12-31` },
+    { label: 'Всё время', from: '', to: '' },
+  ];
 }
 
 export type Val = (t: Txn) => number | null;
@@ -161,7 +202,12 @@ export function topExpenses(txns: Txn[], val: Val, n: number): { t: Txn; v: numb
 
 /** Капитал по месяцам: сумма балансов на конец месяца по курсу того дня.
  *  Оплаченное наперёд не входит: эти деньги уже потрачены. Долги мне и вложенное в брокера входят. */
-export function netWorthSeries(m: Model, convert: (cents: number, cur: string, date: string) => number | null, months: string[]): { month: string; value: number }[] {
+export function netWorthSeries(
+  m: Model,
+  convert: (cents: number, cur: string, date: string) => number | null,
+  months: string[],
+  include: (accountId: string) => boolean = () => true,
+): { month: string; value: number }[] {
   const bal = new Map<string, number>();
   const out: { month: string; value: number }[] = [];
   let i = 0;
@@ -177,7 +223,7 @@ export function netWorthSeries(m: Model, convert: (cents: number, cur: string, d
     let sum = 0;
     for (const [id, cents] of bal) {
       const a = m.accountById.get(id);
-      if (!a || !cents || a.kind === 'prepaid') continue;
+      if (!a || !cents || a.kind === 'prepaid' || !include(id)) continue;
       sum += convert(cents, a.currency, month + '-15') ?? 0;
     }
     out.push({ month, value: sum });

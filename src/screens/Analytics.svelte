@@ -4,24 +4,28 @@
   import Header from '../components/Header.svelte';
   import Icon from '../components/Icon.svelte';
   import LineChart from '../components/LineChart.svelte';
+  import ScopeSheet from '../components/ScopeSheet.svelte';
   import {
     averageBefore,
     categoryTree,
-    inPeriod,
+    dayDiff,
+    monthsBetween,
     monthSeries,
     netWorthSeries,
-    shiftPeriod,
+    rangeLabel,
+    shiftRange,
     tagSums,
     topExpenses,
     totals,
-    type Period,
-    type PeriodKind,
+    wholeMonths,
   } from '../lib/analytics';
   import { colors } from '../lib/colors.svelte';
-  import { formatDateShort, formatMoney, formatMonth, formatMonthShort, localDate, shiftMonth } from '../lib/format';
-  import type { Txn } from '../lib/model';
+  import { monthRange } from '../lib/filter';
+  import { formatDateShort, formatMoney, formatMonthShort, localDate, shiftMonth } from '../lib/format';
+  import { categoryLabel, type Txn } from '../lib/model';
   import { rates } from '../lib/rates.svelte';
   import { router } from '../lib/router.svelte';
+  import { activeExclusions, scope, scopeMatcher, type ScopeValue } from '../lib/scope.svelte';
   import { app } from '../lib/store.svelte';
   import { ui } from '../lib/ui.svelte';
 
@@ -30,14 +34,22 @@
   const today = localDate();
   const thisMonth = today.slice(0, 7);
 
-  let period = $state<Period>({ kind: 'month', key: thisMonth });
   let flow = $state<'expense' | 'income'>('expense');
   let selected = $state<string | null>(null);
   let open = $state<Set<string>>(new Set());
+  let sheetOpen = $state(false);
 
-  function setKind(k: PeriodKind) {
-    const key = k === 'month' ? (period.kind === 'year' ? `${period.key}-${period.key === today.slice(0, 4) ? today.slice(5, 7) : '12'}` : thisMonth) : k === 'year' ? (period.key || today).slice(0, 4) : '';
-    period = { kind: k, key };
+  // Фактические границы: пустая — от первой записи или до сегодня. Будущие части оплат наперёд не считаются.
+  const firstDate = $derived(m.txns[0]?.date ?? today);
+  const lo = $derived(scope.from || firstDate);
+  const hi = $derived(scope.to && scope.to < today ? scope.to : today);
+  const excl = $derived(activeExclusions(m, scope.value));
+  const inScope = $derived(scopeMatcher({ excludedAccounts: excl.accounts, excludedCategories: excl.categories }));
+  const counted = (t: Txn) => !t.future && inScope(t);
+
+  function apply(v: ScopeValue) {
+    scope.set(v);
+    sheetOpen = false;
     selected = null;
   }
 
@@ -52,7 +64,7 @@
   });
   const val = (t: Txn) => vals[t.seq] ?? null;
 
-  const periodTxns = $derived(m.txns.filter((t) => inPeriod(t.date, period)));
+  const periodTxns = $derived(m.txns.filter((t) => t.date >= lo && t.date <= hi && counted(t)));
   const tot = $derived(totals(periodTxns, val));
   const tree = $derived(categoryTree(m, periodTxns, val, flow));
   const flowTotal = $derived(tree.reduce((s, n) => s + Math.max(0, n.amount), 0));
@@ -60,69 +72,80 @@
 
   const catFilter = $derived.by(() => {
     const s = selected;
-    if (!s || s === '__other') return undefined;
-    return (t: Txn) => t.category === s || t.category.startsWith(s + '.');
+    if (!s || s === '__other') return counted;
+    return (t: Txn) => counted(t) && (t.category === s || t.category.startsWith(s + '.'));
   });
   const selectedName = $derived(selected && selected !== '__other' ? (m.categoryById.get(selected)?.name ?? null) : null);
 
+  // Длина периода до сегодняшнего дня: для средних в день и в месяц.
+  const days = $derived(Math.max(1, dayDiff(lo, hi) + 1));
+  const months = $derived(days / 30.4375);
+  const oneMonth = $derived(wholeMonths(scope.from, scope.to) === 1 ? scope.from.slice(0, 7) : null);
+
+  // Столбики: месяцы периода; короткий период — на фоне 12 месяцев; больше трёх лет — по годам.
+  const loMonth = $derived(lo.slice(0, 7));
+  const hiMonth = $derived(hi.slice(0, 7));
+  const byYears = $derived(monthsBetween(loMonth, hiMonth) + 1 > 36);
   const trend = $derived.by(() => {
     const pick = (p: { expense: number; income: number }) => (flow === 'expense' ? p.expense : p.income);
-    if (period.kind === 'month') {
-      return monthSeries(m, val, period.key, 12, catFilter).map((p) => ({ key: p.month, label: formatMonthShort(p.month), value: pick(p) }));
+    if (byYears) {
+      const out: { key: string; label: string; value: number }[] = [];
+      for (let y = Number(lo.slice(0, 4)); y <= Number(hi.slice(0, 4)); y++) {
+        const s = monthSeries(m, val, `${y}-12`, 12, catFilter);
+        out.push({ key: String(y), label: String(y), value: s.reduce((a, p) => a + pick(p), 0) });
+      }
+      return out;
     }
-    if (period.kind === 'year') {
-      return monthSeries(m, val, `${period.key}-12`, 12, catFilter).map((p) => ({ key: p.month, label: formatMonthShort(p.month), value: pick(p) }));
-    }
-    const first = m.txns[0]?.date.slice(0, 4) ?? today.slice(0, 4);
-    const years: { key: string; label: string; value: number }[] = [];
-    for (let y = Number(first); y <= Number(today.slice(0, 4)); y++) {
-      const s = monthSeries(m, val, `${y}-12`, 12, catFilter);
-      years.push({ key: String(y), label: String(y), value: s.reduce((a, p) => a + pick(p), 0) });
-    }
-    return years;
+    const n = Math.max(monthsBetween(loMonth, hiMonth) + 1, 12);
+    return monthSeries(m, val, hiMonth, n, catFilter).map((p) => ({ key: p.month, label: formatMonthShort(p.month), value: pick(p) }));
   });
+  const inRange = (key: string) =>
+    key.length === 4 ? key >= lo.slice(0, 4) && key <= hi.slice(0, 4) : key >= loMonth && key <= hiMonth;
 
+  // Среднее по столбикам периода без неполного текущего месяца (или года) и без месяцев до первой записи.
   const average = $derived.by(() => {
-    if (period.kind === 'month') {
-      if (flow === 'expense') return averageBefore(m, val, period.key, 6, catFilter);
-      const s = monthSeries(m, val, shiftMonth(period.key, -1), 6, catFilter);
-      return s.reduce((a, p) => a + p.income, 0) / 6;
-    }
-    const nonzero = trend.filter((t) => t.value !== 0);
-    return nonzero.length ? nonzero.reduce((a, t) => a + t.value, 0) / nonzero.length : null;
+    const firstKey = byYears ? firstDate.slice(0, 4) : firstDate.slice(0, 7);
+    const nowKey = byYears ? today.slice(0, 4) : thisMonth;
+    let pool = trend.filter((t) => inRange(t.key) && t.key >= firstKey && t.key !== nowKey);
+    if (!byYears && pool.length < 2) pool = trend.filter((t) => t.key < (oneMonth ?? hiMonth) && t.key >= firstKey).slice(-6);
+    return pool.length ? pool.reduce((a, t) => a + t.value, 0) / pool.length : null;
   });
 
-  const expenseAvg = $derived(period.kind === 'month' ? averageBefore(m, val, period.key, 6) : null);
-  // Текущий месяц ещё не закончился: сравниваем с тем, сколько обычно уходит к этому дню.
+  // Один месяц сравнивается со средним за 6 месяцев до него, текущий — на тот же день месяца.
+  const expenseAvg = $derived(oneMonth ? averageBefore(m, val, oneMonth, 6, counted) : null);
   const monthShare = $derived.by(() => {
-    if (period.kind !== 'month' || period.key !== thisMonth) return 1;
-    const [y, mo] = period.key.split('-').map(Number);
+    if (oneMonth !== thisMonth) return 1;
+    const [y, mo] = thisMonth.split('-').map(Number);
     return Number(today.slice(8, 10)) / new Date(y, mo, 0).getDate();
   });
   const delta = $derived(expenseAvg ? (tot.expense - expenseAvg * monthShare) / (expenseAvg * monthShare) : null);
-
-  const perDay = $derived.by(() => {
-    if (period.kind !== 'month') return null;
-    const [y, mo] = period.key.split('-').map(Number);
-    const days = period.key === thisMonth ? Number(today.slice(8, 10)) : new Date(y, mo, 0).getDate();
-    return tot.expense / Math.max(1, days);
-  });
+  const perDay = $derived(tot.expense / days);
+  const perMonth = $derived(months >= 1.5 ? tot.expense / months : null);
 
   const tags = $derived(tagSums(m, periodTxns, val));
   const top = $derived(topExpenses(periodTxns, val, 5));
 
+  // Капитал: по месяцам периода, если их хотя бы три, иначе за всё время.
   const worth = $derived.by(() => {
     if (!rates.data || !m.txns.length) return [];
-    const months: string[] = [];
-    for (let k = m.txns[0].date.slice(0, 7); k <= thisMonth; k = shiftMonth(k, 1)) months.push(k);
-    return netWorthSeries(m, (c, from, date) => rates.convert(c, from, cur, date), months);
+    const start = monthsBetween(loMonth, hiMonth) >= 2 ? loMonth : firstDate.slice(0, 7);
+    const end = monthsBetween(loMonth, hiMonth) >= 2 ? hiMonth : thisMonth;
+    const list: string[] = [];
+    for (let k = start; k <= end; k = shiftMonth(k, 1)) list.push(k);
+    const off = new Set(excl.accounts);
+    return netWorthSeries(m, (c, from, date) => rates.convert(c, from, cur, date), list, (id) => !off.has(id));
   });
 
-  const periodLabel = $derived(period.kind === 'month' ? formatMonth(period.key) : period.kind === 'year' ? period.key : 'Всё время');
-  const canNext = $derived(period.kind === 'month' ? period.key < thisMonth : period.kind === 'year' ? period.key < today.slice(0, 4) : false);
-  const canPrev = $derived(
-    period.kind !== 'all' && !!m.txns.length && period.key > m.txns[0].date.slice(0, period.kind === 'month' ? 7 : 4),
-  );
+  const label = $derived(rangeLabel(scope.from, scope.to));
+  const isAll = $derived(!scope.from && !scope.to);
+  const canShift = $derived(!!scope.from && !!scope.to);
+  const canNext = $derived(canShift && shiftRange(scope.from, scope.to, 1).from <= today);
+  const canPrev = $derived(canShift && shiftRange(scope.from, scope.to, -1).to >= firstDate);
+
+  function shift(dir: 1 | -1) {
+    const r = shiftRange(scope.from, scope.to, dir);
+    apply({ ...scope.value, from: r.from, to: r.to });
+  }
 
   function toggle(id: string) {
     const s = new Set(open);
@@ -132,36 +155,71 @@
     selected = selected === id ? null : id;
   }
 
+  // Переход к операциям с тем же периодом и счетами.
   function ops(params: Record<string, string | undefined>) {
-    router.go('/ops', { ...params, period: period.key || undefined });
+    const accounts = excl.accounts.length ? m.accounts.filter((a) => !excl.accounts.includes(a.id)).map((a) => a.id).join(',') : undefined;
+    router.go('/ops', { ...params, from: scope.from || undefined, to: scope.to || undefined, account: accounts });
   }
 
   function selectBar(key: string) {
-    if (period.kind === 'all') period = { kind: 'year', key };
-    else period = { kind: 'month', key };
+    if (key.length === 4) apply({ ...scope.value, from: `${key}-01-01`, to: `${key}-12-31` });
+    else apply({ ...scope.value, ...monthRange(key) });
   }
+
+  const scopeChips = $derived.by(() => {
+    const out: { key: string; label: string; remove: () => void }[] = [];
+    if (excl.accounts.length) {
+      const on = m.accounts.filter((a) => !a.archived && !excl.accounts.includes(a.id)).length;
+      const all = m.accounts.filter((a) => !a.archived).length;
+      out.push({ key: 'acc', label: `Счета: ${on} из ${all}`, remove: () => apply({ ...scope.value, excludedAccounts: [] }) });
+    }
+    for (const id of excl.categories) {
+      out.push({
+        key: 'c:' + id,
+        label: 'Без «' + categoryLabel(m, id) + '»',
+        remove: () => apply({ ...scope.value, excludedCategories: scope.excludedCategories.filter((c) => c !== id) }),
+      });
+    }
+    return out;
+  });
 
   const pct = (v: number, total: number) => (total ? Math.round((v / total) * 100) : 0);
   // Крупные суммы без копеек, мелкие — с копейками, чтобы не превращались в «0 €».
   const money = (v: number) => formatMoney(v, cur, { cents: Math.abs(v) < 1000 ? 'always' : 'never' });
 </script>
 
-<Header title="Аналитика" />
+<Header title="Аналитика">
+  {#snippet actions()}
+    {#if app.snapshot}
+      <button class="filter-btn" class:on={scopeChips.length > 0} onclick={() => (sheetOpen = true)} aria-label="Что считать">
+        <Icon name="filter" size={20} />
+        {#if scopeChips.length}<span class="badge">{scopeChips.length}</span>{/if}
+      </button>
+    {/if}
+  {/snippet}
+</Header>
 
 <div class="page">
   <div class="controls">
-    <div class="seg">
-      {#each [['month', 'Месяц'], ['year', 'Год'], ['all', 'Всё']] as [k, l] (k)}
-        <button class:on={period.kind === k} onclick={() => setKind(k as PeriodKind)}>{l}</button>
-      {/each}
-    </div>
     <div class="nav">
-      <button disabled={!canPrev} onclick={() => ((period = shiftPeriod(period, -1)), (selected = null))} aria-label="Раньше"
-        ><Icon name="left" size={22} /></button>
-      <span class="plabel">{periodLabel}</span>
-      <button disabled={!canNext} onclick={() => ((period = shiftPeriod(period, 1)), (selected = null))} aria-label="Позже"
-        ><Icon name="right" size={22} /></button>
+      <button disabled={!canPrev} onclick={() => shift(-1)} aria-label="Раньше"><Icon name="left" size={22} /></button>
+      <button class="plabel" onclick={() => (sheetOpen = true)}>
+        <span>{label}</span>
+        {#if isAll}
+          <span class="pdates muted">{formatDateShort(lo)} – {formatDateShort(hi)}</span>
+        {:else if !wholeMonths(scope.from, scope.to)}
+          <span class="pdates muted">{days} дн.</span>
+        {/if}
+      </button>
+      <button disabled={!canNext} onclick={() => shift(1)} aria-label="Позже"><Icon name="right" size={22} /></button>
     </div>
+    {#if scopeChips.length}
+      <div class="schips">
+        {#each scopeChips as c (c.key)}
+          <button class="chip" onclick={c.remove}>{c.label} <span class="x"><Icon name="x" size={14} /></span></button>
+        {/each}
+      </div>
+    {/if}
   </div>
 
   {#if !app.snapshot}
@@ -177,7 +235,9 @@
         <span class="tv num">{formatMoney(tot.expense, cur, { cents: 'never' })}</span>
         {#if delta !== null && Number.isFinite(delta)}
           <span class="td">{delta > 0 ? '+' : '−'}{Math.abs(Math.round(delta * 100))}% к {monthShare < 1 ? 'обычному темпу' : 'среднему'}</span>
-        {:else if perDay !== null}
+        {:else if perMonth !== null}
+          <span class="td">≈ {formatMoney(perMonth, cur, { cents: 'never' })} в месяц</span>
+        {:else}
           <span class="td">{formatMoney(perDay, cur, { cents: 'never' })} в день</span>
         {/if}
       </button>
@@ -192,8 +252,13 @@
         </span>
       </button>
     </div>
-    {#if perDay !== null && delta !== null}
-      <p class="sub muted">В среднем {formatMoney(perDay, cur, { cents: 'never' })} в день · сравнение со средним за 6 месяцев{monthShare < 1 ? ' на этот же день месяца' : ''}</p>
+    {#if delta !== null}
+      <p class="sub muted">В среднем {formatMoney(perDay, cur, { cents: 'never' })} в день · сравнение со средним за 6 месяцев до этого{monthShare < 1 ? ' на этот же день месяца' : ''}</p>
+    {:else if perMonth !== null}
+      <p class="sub muted">
+        Траты в среднем {formatMoney(perMonth, cur, { cents: 'never' })} в месяц и {formatMoney(perDay, cur, { cents: 'never' })} в день за
+        {Math.round(months * 10) / 10} мес.{scopeChips.length ? ' без исключённого' : ''}
+      </p>
     {/if}
 
     {#if tree.length}
@@ -231,10 +296,10 @@
     {/if}
 
     <div class="section-title">
-      {flow === 'expense' ? 'Расходы' : 'Доходы'} по {period.kind === 'all' ? 'годам' : 'месяцам'}{selectedName ? ` · ${selectedName}` : ''}
+      {flow === 'expense' ? 'Расходы' : 'Доходы'} по {byYears ? 'годам' : 'месяцам'}{selectedName ? ` · ${selectedName}` : ''}
     </div>
     <div class="card block">
-      <Columns items={trend} currency={cur} selected={period.key} {average} onselect={selectBar} />
+      <Columns items={trend} currency={cur} selected={inRange} {average} onselect={selectBar} />
     </div>
 
     {#if flow === 'expense' && top.length}
@@ -271,11 +336,18 @@
       <div class="section-title">Капитал</div>
       <div class="card block">
         <LineChart points={worth} currency={cur} />
-        <p class="sub muted">Сумма счетов, включая долги мне и вложенное в брокера, по курсу НБУ на середину месяца. Оплаченное наперёд не входит.</p>
+        <p class="sub muted">
+          Сумма счетов{excl.accounts.length ? ' из выбранных' : ''}, включая долги мне и вложенное в брокера, по курсу НБУ на середину месяца. Оплаченное
+          наперёд не входит.
+        </p>
       </div>
     {/if}
   {/if}
 </div>
+
+{#if sheetOpen}
+  <ScopeSheet {m} initial={scope.value} onapply={apply} onclose={() => (sheetOpen = false)} />
+{/if}
 
 <style>
   .page {
@@ -288,25 +360,6 @@
     flex-direction: column;
     gap: 10px;
     margin-bottom: 14px;
-  }
-  .seg {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    padding: 3px;
-    border-radius: 12px;
-    background: var(--surface-3);
-  }
-  .seg button {
-    height: 34px;
-    border-radius: 9px;
-    font-weight: 600;
-    font-size: 15px;
-    color: var(--text-2);
-  }
-  .seg button.on {
-    background: var(--surface);
-    color: var(--text);
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
   }
   .nav {
     display: flex;
@@ -324,8 +377,60 @@
     color: var(--text-3);
   }
   .plabel {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-width: 0;
+    text-align: center;
     font-weight: 700;
     font-size: 18px;
+    color: var(--text);
+  }
+  .pdates {
+    font-size: 12px;
+    font-weight: 500;
+  }
+  .schips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .schips .chip {
+    background: var(--surface);
+    box-shadow: var(--shadow);
+    font-size: 14px;
+  }
+  .schips .x {
+    display: grid;
+    color: var(--text-3);
+  }
+  .filter-btn {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    color: var(--accent);
+  }
+  .filter-btn.on {
+    background: var(--accent-soft);
+  }
+  .badge {
+    position: absolute;
+    top: 2px;
+    right: 0;
+    min-width: 17px;
+    height: 17px;
+    padding: 0 4px;
+    border-radius: 9px;
+    background: var(--accent);
+    color: var(--on-accent);
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 17px;
+    text-align: center;
   }
   .tiles {
     display: grid;
