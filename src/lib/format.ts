@@ -130,6 +130,15 @@ export function formatMonth(key: string, withYear = true): string {
   return withYear ? `${cap} ${y}` : cap;
 }
 
+/** n месяцев с start: «ноябрь – декабрь 2026», «ноябрь 2026 – апрель 2027»; short — «нояб – дек 2026». */
+export function formatMonthSpan(start: string, n: number, short = false): string {
+  const end = shiftMonth(start, n - 1);
+  const sameYear = start.slice(0, 4) === end.slice(0, 4);
+  const f = (k: string, withYear: boolean) =>
+    short ? formatMonthShort(k) + (withYear ? ' ' + k.slice(0, 4) : '') : formatMonth(k, withYear).toLowerCase();
+  return `${f(start, !sameYear)} – ${f(end, true)}`;
+}
+
 export function formatMonthShort(key: string): string {
   const [y, m] = key.split('-').map(Number);
   return monthShortFmt.format(new Date(y, m - 1, 1)).replace('.', '');

@@ -79,7 +79,7 @@
     <div class="kv">
       <span>Версия данных</span><span class="muted num">{app.snapshot?.commit.slice(0, 7) ?? '—'}</span>
     </div>
-    <div class="kv"><span>Операций</span><span class="muted num">{app.model.txns.length}</span></div>
+    <div class="kv"><span>Транзакций</span><span class="muted num">{app.model.txns.length}</span></div>
   </div>
 
   {#if app.outbox.length}
@@ -121,7 +121,7 @@
       </div>
     </div>
   </div>
-  <p class="note muted">Суммы в других валютах пересчитываются по курсу НБУ на день операции.</p>
+  <p class="note muted">Суммы в других валютах пересчитываются по курсу НБУ на день транзакции.</p>
 
   <div class="section-title">Данные на устройстве</div>
   <div class="card group">

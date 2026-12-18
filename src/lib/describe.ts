@@ -25,7 +25,8 @@ export function describeRow(m: Model, r: Row): string {
       const kind = r.amount.startsWith('-') ? 'Расход' : 'Возврат';
       const p = r.refund_of ? m.txnById.get(r.refund_of) : undefined;
       const of = p ? ` (за «${p.note || categoryLabel(m, p.category)}» от ${formatDateShort(p.date)})` : '';
-      return `${kind} ${money(m, r.amount, r.account)}, ${acc(m, r.account)}, ${categoryLabel(m, r.category)}${note}${of}`;
+      const span = Number(r.months) > 1 ? `, на ${r.months} мес.` : '';
+      return `${kind} ${money(m, r.amount, r.account)}, ${acc(m, r.account)}, ${categoryLabel(m, r.category)}${note}${of}${span}`;
     }
     default:
       return `${r.type} ${money(m, r.amount, r.account)}, ${acc(m, r.account)}${note}`;

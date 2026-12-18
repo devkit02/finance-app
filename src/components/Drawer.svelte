@@ -16,7 +16,7 @@
 
   const assets = $derived(app.model.accounts.filter((a) => a.kind === 'asset' && !a.archived));
   const items = $derived<Item[]>([
-    { href: '#/ops', path: '/ops', icon: 'list', label: 'Операции' },
+    { href: '#/ops', path: '/ops', icon: 'list', label: 'Транзакции' },
     { href: '#/accounts', path: '/accounts', icon: 'wallet', label: 'Счета' },
     { href: '#/stats', path: '/stats', icon: 'pie', label: 'Аналитика' },
     { href: '#/capital', path: '/capital', icon: 'trend', label: 'Капитал' },

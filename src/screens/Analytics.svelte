@@ -32,7 +32,7 @@
   let open = $state<Set<string>>(new Set());
   let sheetOpen = $state(false);
 
-  // Фактические границы: пустая — от первой записи или до сегодня. Будущие части оплат наперёд не считаются.
+  // Фактические границы: пустая — от первой записи или до сегодня. Части оплат на будущие месяцы не считаются.
   // Зарплата и налоги стоят в месяце, за который они (adate), поэтому первая дата может быть раньше первой записи.
   const firstDate = $derived(m.firstDate || today);
   const lo = $derived(scope.from || firstDate);
@@ -47,18 +47,18 @@
     selected = null;
   }
 
-  // Суммы в валюте показа, один раз на все операции.
+  // Суммы в валюте показа, один раз на все операции. Часть оплаты на несколько месяцев — по курсу дня оплаты.
   const vals = $derived.by(() => {
-    const out = new Array<number | null>(m.txns.length);
-    for (const t of m.txns) {
+    const out = new Map<Txn, number | null>();
+    for (const t of m.atxns) {
       const c = m.accountById.get(t.account)?.currency ?? cur;
-      out[t.seq] = rates.convert(t.amount, c, cur, t.date);
+      out.set(t, rates.convert(t.amount, c, cur, t.date));
     }
     return out;
   });
-  const val = (t: Txn) => vals[t.seq] ?? null;
+  const val = (t: Txn) => vals.get(t) ?? null;
 
-  const periodTxns = $derived(m.txns.filter((t) => t.adate >= lo && t.adate <= hi && counted(t)));
+  const periodTxns = $derived(m.atxns.filter((t) => t.adate >= lo && t.adate <= hi && counted(t)));
   const tot = $derived(totals(periodTxns, val));
   const tree = $derived(categoryTree(m, periodTxns, val, flow));
   const flowTotal = $derived(tree.reduce((s, n) => s + Math.max(0, n.amount), 0));

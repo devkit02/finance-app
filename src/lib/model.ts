@@ -14,7 +14,7 @@ export const PROJECTION_PATH = 'projection.csv';
 export const TXN_DIR = 'transactions/';
 export const TXN_COLUMNS = [
   'id', 'date', 'time', 'type', 'account', 'amount', 'category',
-  'to_account', 'to_amount', 'counterparty', 'note', 'tags', 'period', 'refund_of',
+  'to_account', 'to_amount', 'counterparty', 'note', 'tags', 'period', 'months', 'refund_of',
 ];
 
 export function isDataPath(path: string): boolean {
@@ -36,11 +36,11 @@ export function txnPath(date: string): string {
   return `${TXN_DIR}${date.slice(0, 4)}.csv`;
 }
 
-export type AccountKind = 'bank' | 'cash' | 'savings' | 'investment' | 'debt' | 'prepaid' | 'asset' | string;
+export type AccountKind = 'bank' | 'cash' | 'savings' | 'investment' | 'debt' | 'asset' | string;
 
 /** Свободные деньги: банк, наличные, конверты. Только они входят во «Всего на счетах». */
 export function isMoneyAccount(a: Account): boolean {
-  return !isHolding(a) && a.kind !== 'debt' && a.kind !== 'prepaid';
+  return !isHolding(a) && a.kind !== 'debt';
 }
 
 /** Вложения и имущество: брокерский счёт и вещи. В капитал входят, во «Всего на счетах» — нет. */
@@ -102,14 +102,17 @@ export interface Txn {
   tags: string[];
   /** Id покупки, за которую этот возврат (колонка refund_of); пусто — не возврат за конкретную покупку. */
   refundOf: string;
-  /** Месяц, за который операция («2026-10»): колонка period; у возврата за покупку — месяц покупки; иначе правило payrollMonth. */
+  /** Месяц, за который операция («2026-10»): колонка period; у возврата за покупку — месяц покупки; иначе правило payrollMonth.
+   *  У оплаты на несколько месяцев — первый из них. */
   month: string;
+  /** На сколько месяцев операция, начиная с month: колонка months; у возврата за покупку — как у покупки; иначе 1. */
+  span: number;
   /** Дата для аналитики: сама date, если она в month, иначе последний (или первый) день month. */
   adate: string;
   row: Row;
   /** Изменение ещё не отправлено в репозиторий. */
   pending: boolean;
-  /** Дата позже сегодняшней: например, часть оплаты наперёд за будущий месяц. */
+  /** Дата позже сегодняшней: например, потеря стоимости имущества за будущий месяц. */
   future: boolean;
   /** Порядковый номер в общей хронологии. */
   seq: number;
@@ -132,8 +135,11 @@ export interface Model {
   categoryById: Map<string, Category>;
   tags: Tag[];
   tagById: Map<string, Tag>;
-  /** Все транзакции от старых к новым. */
+  /** Все транзакции от старых к новым: настоящие строки, по ним балансы и список транзакций. */
   txns: Txn[];
+  /** Транзакции для аналитики, капитала и прогноза: оплата на несколько месяцев заменена частями,
+   *  по одной на месяц, у каждой своя сумма, month и adate. Остальные — те же объекты, что в txns. */
+  atxns: Txn[];
   txnById: Map<string, Txn>;
   /** Возвраты за покупку по её id, от старых к новым. */
   refunds: Map<string, Txn[]>;
@@ -235,6 +241,7 @@ export function buildModel(files: Files, pendingIds: Set<string>, today: string)
         tags: r.tags ? r.tags.split(';').filter(Boolean) : [],
         refundOf: r.refund_of ?? '',
         month: '',
+        span: 1,
         adate: '',
         row: r,
         pending: pendingIds.has(r.id),
@@ -248,8 +255,13 @@ export function buildModel(files: Files, pendingIds: Set<string>, today: string)
   txns.forEach((t, i) => (t.seq = i));
   const txnById = new Map(txns.map((t) => [t.id, t]));
   const ownPeriod = (t: Txn) => /^\d{4}-\d{2}$/.test(t.row.period ?? '');
-  for (const t of txns) t.month = ownPeriod(t) ? t.row.period : payrollMonth(t.date, t.type, t.category);
-  // Возврат за покупку считается в месяце покупки: покупка как будто стоила меньше.
+  const ownSpan = (t: Txn) => (t.type === 'expense' || t.type === 'income' ? spanOf(t.row.months) : 1);
+  for (const t of txns) {
+    t.month = ownPeriod(t) ? t.row.period : payrollMonth(t.date, t.type, t.category);
+    t.span = ownSpan(t);
+  }
+  // Возврат за покупку считается в месяцах покупки: покупка как будто стоила меньше.
+  // Свои period или months у возврата важнее.
   const refunds = new Map<string, Txn[]>();
   for (const t of txns) {
     const p = refundTarget(t, txnById);
@@ -257,12 +269,22 @@ export function buildModel(files: Files, pendingIds: Set<string>, today: string)
     const list = refunds.get(p.id);
     if (list) list.push(t);
     else refunds.set(p.id, [t]);
-    if (!ownPeriod(t)) t.month = p.month;
+    if (!ownPeriod(t) && !t.row.months) {
+      t.month = p.month;
+      t.span = p.span;
+    }
   }
   let firstDate = '';
+  const atxns: Txn[] = [];
   for (const t of txns) {
     t.adate = dateInMonth(t.date, t.month);
     if (!firstDate || t.adate < firstDate) firstDate = t.adate;
+    if (t.span === 1) atxns.push(t);
+    else
+      splitCents(t.amount, t.span).forEach((amount, k) => {
+        const month = shiftMonth(t.month, k);
+        atxns.push({ ...t, amount, month, adate: dateInMonth(t.date, month), span: 1 });
+      });
   }
 
   const balances = new Map<string, number>();
@@ -281,6 +303,7 @@ export function buildModel(files: Files, pendingIds: Set<string>, today: string)
     tags,
     tagById: new Map(tags.map((t) => [t.id, t])),
     txns,
+    atxns,
     txnById,
     refunds,
     balances,
@@ -289,6 +312,19 @@ export function buildModel(files: Files, pendingIds: Set<string>, today: string)
     firstDate,
     projectionRows: files[PROJECTION_PATH] ? table(PROJECTION_PATH, files[PROJECTION_PATH]).rows.map((r) => r.values) : [],
   };
+}
+
+/** Число месяцев из колонки months: целое от 2 до 120, иначе 1. */
+export function spanOf(s: string | undefined): number {
+  const n = Number(s);
+  return Number.isInteger(n) && n > 1 && n <= 120 ? n : 1;
+}
+
+/** Сумма поровну на n частей в целых копейках: лишние копейки — в первые части. */
+function splitCents(cents: number, n: number): number[] {
+  const base = Math.trunc(cents / n);
+  const rest = cents - base * n;
+  return Array.from({ length: n }, (_, k) => base + (k < Math.abs(rest) ? Math.sign(rest) : 0));
 }
 
 /** Покупка, за которую этот возврат: только расход с плюсом за расход с минусом. Связь с чем-то другим не учитывается. */

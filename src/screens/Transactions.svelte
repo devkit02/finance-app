@@ -70,7 +70,7 @@
     return map;
   });
 
-  // Операции будущих дат (части оплат наперёд) — отдельным блоком, ближайшие сверху.
+  // Транзакции будущих дат (потеря стоимости имущества за будущие месяцы) — отдельным блоком, ближайшие сверху.
   const upcoming = $derived(filtered.filter((t) => t.future).reverse());
   const past = $derived(filtered.filter((t) => !t.future));
   let showUpcoming = $state(false);
@@ -104,7 +104,7 @@
     limit = 150;
   });
 
-  const title = $derived(account ? `${account.name} ${account.currency}` : 'Операции');
+  const title = $derived(account ? `${account.name} ${account.currency}` : 'Транзакции');
 </script>
 
 <Header {title} back={account ? '#/accounts' : undefined}>
@@ -145,7 +145,7 @@
 
   {#if summary}
     <div class="summary card">
-      <span class="muted">{plural(filtered.length, 'операция', 'операции', 'операций')}</span>
+      <span class="muted">{plural(filtered.length, 'транзакция', 'транзакции', 'транзакций')}</span>
       <span class="sums num">
         {#if summary.hasExp}<span class:pos={summary.exp > 0}>{summary.approx ? '≈ ' : ''}{formatMoney(summary.exp, summary.cur, { plus: true, cents: 'auto' })}</span>{/if}
         {#if summary.hasInc}<span class="pos">{summary.approx && !summary.hasExp ? '≈ ' : ''}{formatMoney(summary.inc, summary.cur, { plus: true, cents: 'auto' })}</span>{/if}
@@ -162,7 +162,7 @@
       <button class="upcoming" onclick={() => (showUpcoming = !showUpcoming)}>
         <Icon name="clock" size={16} />
         <span>Запланировано · {upcoming.length}</span>
-        <span class="hint muted">оплачено наперёд, спишется в свой день</span>
+        <span class="hint muted">учтётся в свой день</span>
         <span class="chev" class:open={showUpcoming}><Icon name="down" size={16} /></span>
       </button>
       {#each upcomingGroups as g (g.date)}
@@ -183,7 +183,7 @@
       </div>
     {/each}
     <div bind:this={sentinel} class="sentinel">
-      {#if limit < past.length}<span class="muted">Загружаю ещё…</span>{:else}<span class="muted">{plural(past.length, 'операция', 'операции', 'операций')}</span>{/if}
+      {#if limit < past.length}<span class="muted">Загружаю ещё…</span>{:else}<span class="muted">{plural(past.length, 'транзакция', 'транзакции', 'транзакций')}</span>{/if}
     </div>
   {/if}
 </div>

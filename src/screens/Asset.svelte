@@ -211,7 +211,7 @@
       </div>
     {/if}
 
-    <a class="more" href={router.href('/ops', { account: id })}>Все операции счёта <Icon name="right" size={16} /></a>
+    <a class="more" href={router.href('/ops', { account: id })}>Все транзакции счёта <Icon name="right" size={16} /></a>
   {/if}
 </div>
 

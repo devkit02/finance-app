@@ -80,7 +80,7 @@ export function applyOp(files: Files, op: Op): ApplyResult {
     }
     case 'edit': {
       const found = findTxn(files, op.id);
-      if (!found) return { status: 'conflict', reason: 'операция уже удалена в репозитории' };
+      if (!found) return { status: 'conflict', reason: 'транзакция уже удалена в репозитории' };
       const merged: Row = { ...found.values, ...op.changes, id: op.id };
       const header = table(found.path, files[found.path]).header;
       const newPath = txnPath(merged.date);

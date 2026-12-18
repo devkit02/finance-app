@@ -1,7 +1,7 @@
 <script lang="ts">
   import { categoryIconSvg } from '../lib/categoryIcons';
   import { colors } from '../lib/colors.svelte';
-  import { formatMonth, formatMoney } from '../lib/format';
+  import { formatMonth, formatMonthSpan, formatMoney } from '../lib/format';
   import { refundedByCurrency, topCategory, type Model, type Txn } from '../lib/model';
   import Icon from './Icon.svelte';
 
@@ -34,8 +34,9 @@
     if ((t.note || purchase) && cat) parts.push(cat.name);
     if (!account) parts.push(acc ? `${acc.name} ${acc.currency}` : t.account);
     if (t.counterparty) parts.push(t.counterparty);
-    // Зарплата и налоги за другой месяц: в аналитике они стоят в нём.
-    if (t.month !== t.date.slice(0, 7)) parts.push('за ' + formatMonth(t.month, t.month.slice(0, 4) !== t.date.slice(0, 4)).toLowerCase());
+    // Оплата на несколько месяцев и операция за другой месяц: в аналитике они стоят в этих месяцах.
+    if (t.span > 1) parts.push('за ' + formatMonthSpan(t.month, t.span, true));
+    else if (t.month !== t.date.slice(0, 7)) parts.push('за ' + formatMonth(t.month, t.month.slice(0, 4) !== t.date.slice(0, 4)).toLowerCase());
     if (m.refunds.has(t.id)) {
       const back = [...refundedByCurrency(m, t)].map(([c, v]) => formatMoney(v, c));
       parts.push('вернули ' + back.join(' + '));

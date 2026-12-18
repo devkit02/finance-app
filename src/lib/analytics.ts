@@ -2,6 +2,7 @@
 // Расходы — строки expense (возвраты уменьшают траты категории), доходы — income.
 // Налоги (isTaxCategory) — не траты: они вычитаются из доходов, доходы показываются чистыми.
 // Период выбирает операции по adate: зарплата и налоги — в месяце, за который они (Txn.month).
+// Операции берутся из Model.atxns: оплата на несколько месяцев там уже разбита на части по месяцам.
 // Переводы и начальные остатки в доходы и расходы не входят.
 
 import { monthRange, periodLabel } from './filter';
@@ -149,7 +150,7 @@ export function monthSeries(m: Model, val: Val, endMonth: string, count: number,
     const k = shiftMonth(start, i);
     map.set(k, { month: k, expense: 0, income: 0 });
   }
-  for (const t of m.txns) {
+  for (const t of m.atxns) {
     if (t.type !== 'expense' && t.type !== 'income') continue;
     const p = map.get(t.month);
     if (!p || (filter && !filter(t))) continue;
@@ -169,8 +170,8 @@ export function averageBefore(m: Model, val: Val, month: string, n: number, filt
   return series.reduce((s, p) => s + p.expense, 0) / series.length;
 }
 
-/** Капитал по месяцам: сумма балансов на конец месяца по курсу того дня.
- *  Оплаченное наперёд не входит: эти деньги уже потрачены. Долги мне, вложения и имущество входят.
+/** Капитал по месяцам: сумма балансов на конец месяца по курсу на 15-е число.
+ *  Долги мне, вложения и имущество входят. Оплата на несколько месяцев уменьшает капитал в день оплаты.
  *  Архивный счёт забыт после последней операции по нему: остаток, который на нём остался, не считается. */
 export function netWorthSeries(
   m: Model,
@@ -199,7 +200,7 @@ export function netWorthSeries(
     let sum = 0;
     for (const [id, cents] of bal) {
       const a = m.accountById.get(id);
-      if (!a || !cents || a.kind === 'prepaid' || !include(id)) continue;
+      if (!a || !cents || !include(id)) continue;
       if (a.archived && (last.get(id) ?? '') <= end) continue;
       sum += convert(cents, a.currency, month + '-15') ?? 0;
     }

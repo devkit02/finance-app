@@ -3,13 +3,14 @@
   // тип меняется переключателем сверху. Счёт по умолчанию не выбирается: его всегда указывают явно.
   // После неудачной попытки сохранить обязательные пустые поля подсвечиваются.
   // Возврат за покупку открывается из неё кнопкой «Вернуть»: счёт, категория, теги и остаток суммы — из покупки.
+  // Расход можно отнести к другому месяцу или разделить на несколько: колонки period и months.
 
   import { untrack } from 'svelte';
   import { colors } from '../lib/colors.svelte';
   import type { Row } from '../lib/csv';
   import { describeRow } from '../lib/describe';
-  import { centsToInput, centsToStr, currencySymbol, formatDateShort, formatMoney, formatMonth, localDate, localTime, parseUserAmount, shiftMonth } from '../lib/format';
-  import { categoryLabel, isLeaf, isPayroll, newTxnId, payrollMonth, refundedByCurrency, topCategory, type Account, type FlowType, type Txn } from '../lib/model';
+  import { centsToInput, centsToStr, currencySymbol, formatDateShort, formatMoney, formatMonth, formatMonthSpan, localDate, localTime, parseUserAmount, shiftMonth } from '../lib/format';
+  import { categoryLabel, isLeaf, isPayroll, newTxnId, payrollMonth, refundedByCurrency, spanOf, topCategory, type Account, type FlowType, type Txn } from '../lib/model';
   import { app } from '../lib/store.svelte';
   import { ui, type EntryState } from '../lib/ui.svelte';
   import CategoryPicker from './CategoryPicker.svelte';
@@ -40,6 +41,7 @@
     counterparty: '',
     tags: [] as string[],
     period: '',
+    span: '',
     link: '',
   };
   const init: typeof blank = untrack(() => {
@@ -58,6 +60,7 @@
         counterparty: txn.counterparty,
         tags: [...txn.tags],
         period: txn.row.period ?? '',
+        span: txn.row.months ?? '',
         link: txn.refundOf,
       };
     }
@@ -90,8 +93,11 @@
   let note = $state(init.note);
   let counterparty = $state(init.counterparty);
   let tags = $state<string[]>(init.tags);
-  // За какой месяц операция. Пусто — по правилу payrollMonth; в файл пишется, только если отличается.
+  // За какой месяц операция, у оплаты на несколько месяцев — первый из них. Пусто — по правилу payrollMonth;
+  // в файл пишется, только если отличается.
   let period = $state(init.period);
+  // На сколько месяцев оплата (колонка months), строкой из поля ввода. Пусто — один.
+  let spanStr = $state(init.span);
   // Покупка, за которую возврат: id в колонке refund_of. Пишется, только пока это возврат (расход с плюсом).
   let link = $state(init.link);
   let tried = $state(false);
@@ -100,24 +106,35 @@
 
   const amount = $derived(parseUserAmount(amountStr));
   const validDate = $derived(/^\d{4}-\d{2}-\d{2}$/.test(date));
+  const isRefund = $derived(type === 'expense' && flip);
   const ruleMonth = $derived(validDate && type !== 'transfer' && category ? payrollMonth(date, type, category) : '');
-  // Выбор месяца — у зарплаты и налогов: у них правило может ошибиться (отпускные наперёд). И у операции,
+  // Месяц, если period пустой: по правилу зарплаты, а пока категории нет — месяц даты.
+  const baseMonth = $derived(ruleMonth || (validDate ? date.slice(0, 7) : ''));
+  const span = $derived(spanOf(spanStr));
+  // Возврат за покупку без своих period и months делится по месяцам, как покупка.
+  const inherits = $derived(isRefund && !!link && !init.period && !init.span);
+  // Другой месяц или несколько месяцев — у расходов, кроме налогов: у них свой выбор месяца.
+  const spreadable = $derived(type === 'expense' && !(category && isPayroll(type, category)) && !inherits);
+  let spreadOpen = $state(!!init.period || spanOf(init.span) > 1);
+  // Выбор месяца — у зарплаты и налогов: у них правило может ошибиться (отпускные наперёд). И у дохода,
   // где месяц уже записан в period: без выбора правка молча стёрла бы его.
-  const pickMonth = $derived(!!ruleMonth && !!category && (isPayroll(type, category) || !!init.period));
-  const months = $derived.by(() => {
+  const pickMonth = $derived(!!ruleMonth && !!category && (isPayroll(type, category) || (!!init.period && !spreadable)));
+  const monthChoices = $derived.by(() => {
     if (!validDate) return [];
     const own = date.slice(0, 7);
     const list = [shiftMonth(own, -1), own, shiftMonth(own, 1)];
+    if (spreadable) list.push(shiftMonth(own, 2));
     if (period && !list.includes(period)) list.push(period);
     return list;
   });
-  const chosenMonth = $derived(period || ruleMonth);
+  const chosenMonth = $derived(period || baseMonth);
+  const SPANS = [1, 2, 3, 6, 12];
+  let spanOther = $state(!SPANS.includes(spanOf(init.span)));
   const toAmount = $derived(parseUserAmount(toAmountStr));
   const acc = $derived(account ? m.accountById.get(account) : undefined);
   const toAcc = $derived(toAccount ? m.accountById.get(toAccount) : undefined);
   const sameCurrency = $derived(!acc || !toAcc || acc.currency === toAcc.currency);
 
-  const isRefund = $derived(type === 'expense' && flip);
   const purchase = $derived(link ? m.txnById.get(link) : undefined);
   // Покупка, открытая на правку: вместо переключателя «Возврат» у неё кнопка «Вернуть» и список возвратов.
   const isPurchase = $derived(!!txn && txn.type === 'expense' && txn.amount < 0 && type === 'expense' && !flip);
@@ -186,7 +203,8 @@
       counterparty: counterparty.trim(),
       note: note.trim(),
       tags: tags.join(';'),
-      period: pickMonth && period && period !== ruleMonth ? period : '',
+      period: (pickMonth || spreadable) && period && period !== baseMonth ? period : '',
+      months: spreadable && span > 1 ? String(span) : '',
       refund_of: isRefund ? link : '',
     };
   }
@@ -223,7 +241,7 @@
   function remove() {
     if (!txn) return;
     const orphans = ownRefunds.length ? ' Возвраты за неё останутся, но без связи с покупкой.' : '';
-    if (!confirm('Удалить операцию? Её можно будет вернуть только из истории репозитория.' + orphans)) return;
+    if (!confirm('Удалить транзакцию? Её можно будет вернуть только из истории репозитория.' + orphans)) return;
     app.enqueue({
       kind: 'delete',
       message: 'Удаление: ' + describeRow(m, txn.row),
@@ -260,7 +278,7 @@
   </div>
 {/snippet}
 
-<Sheet title={txn ? 'Операция' : refundFor ? 'Возврат' : 'Новая операция'} onclose={() => ui.close()} view={picking}>
+<Sheet title={txn ? 'Транзакция' : refundFor ? 'Возврат' : 'Новая транзакция'} onclose={() => ui.close()} view={picking}>
   {#if picking}
     <CategoryPicker
       {m}
@@ -338,7 +356,9 @@
                   <button class="unlink" onclick={() => (link = '')} aria-label="Отвязать от покупки"><Icon name="x" size={18} /></button>
                 </div>
               </div>
-              {#if purchase && validDate && purchase.month !== date.slice(0, 7)}
+              {#if inherits && purchase && validDate && purchase.span > 1}
+                <span class="hint muted">В аналитике делится, как покупка: {formatMonthSpan(purchase.month, purchase.span)}. На счёте деньги — в день даты.</span>
+              {:else if inherits && purchase && validDate && purchase.month !== date.slice(0, 7)}
                 <span class="hint muted">В аналитике считается за {formatMonth(purchase.month, purchase.month.slice(0, 4) !== date.slice(0, 4)).toLowerCase()} — месяц покупки. На счёте деньги — в день даты.</span>
               {/if}
             </div>
@@ -397,18 +417,56 @@
           </div>
         </div>
 
+        {#snippet monthChips()}
+          <div class="chips">
+            {#each monthChoices as k (k)}
+              <button class="chip" class:on={chosenMonth === k} onclick={() => (period = k === baseMonth ? '' : k)}>
+                {formatMonth(k, k.slice(0, 4) !== date.slice(0, 4))}
+              </button>
+            {/each}
+          </div>
+        {/snippet}
+
         {#if pickMonth}
           <div class="block">
             <span class="label">За какой месяц</span>
-            <div class="chips">
-              {#each months as k (k)}
-                <button class="chip" class:on={chosenMonth === k} onclick={() => (period = k === ruleMonth ? '' : k)}>
-                  {formatMonth(k, k.slice(0, 4) !== date.slice(0, 4))}
-                </button>
-              {/each}
-            </div>
-            <span class="hint muted">В аналитике и на капитале операция считается в этом месяце. На счёте деньги — в день даты.</span>
+            {@render monthChips()}
+            <span class="hint muted">В аналитике и на капитале транзакция считается в этом месяце. На счёте деньги — в день даты.</span>
           </div>
+        {:else if spreadable && spreadOpen && validDate}
+          <div class="block">
+            <span class="label">На сколько месяцев</span>
+            <div class="chips">
+              {#each SPANS as n (n)}
+                <button
+                  class="chip"
+                  class:on={!spanOther && span === n}
+                  onclick={() => {
+                    spanOther = false;
+                    spanStr = n === 1 ? '' : String(n);
+                  }}>{n === 1 ? 'Один' : n}</button>
+              {/each}
+              {#if spanOther}
+                <input class="field num narrow" inputmode="numeric" placeholder="Месяцев" bind:value={spanStr} aria-label="Сколько месяцев" />
+              {:else}
+                <button class="chip" onclick={() => (spanOther = true)}>Другое</button>
+              {/if}
+            </div>
+          </div>
+          <div class="block">
+            <span class="label">{span > 1 ? 'С какого месяца' : 'За какой месяц'}</span>
+            {@render monthChips()}
+            <span class="hint muted">
+              {#if span > 1}
+                В аналитике, на капитале и в прогнозе — {amount ? 'по ' + formatMoney(Math.round(amount / span), acc?.currency ?? '') + ' в месяц, ' : ''}{formatMonthSpan(chosenMonth, span)}.
+                В списке и на счёте — вся сумма в день даты.
+              {:else}
+                В аналитике, на капитале и в прогнозе расход считается в этом месяце. На счёте деньги — в день даты.
+              {/if}
+            </span>
+          </div>
+        {:else if spreadable && validDate}
+          <button class="more" onclick={() => (spreadOpen = true)}>За другой месяц или за несколько <Icon name="down" size={16} /></button>
         {/if}
 
         {#if showMore}
@@ -431,7 +489,7 @@
         {/if}
 
         {#if txn?.pending}
-          <p class="muted small">Изменения этой операции ещё не отправлены.</p>
+          <p class="muted small">Изменения этой транзакции ещё не отправлены.</p>
         {/if}
       {/if}
     </div>
@@ -664,6 +722,11 @@
     height: 36px;
     border-radius: 18px;
     color: var(--text-2);
+  }
+  .narrow {
+    width: 110px;
+    min-height: 36px;
+    padding: 6px 12px;
   }
   .more {
     display: inline-flex;

@@ -118,7 +118,7 @@
     const out = new Map<string, number>();
     let decline = 0;
     if (!rates.data) return { byTop: out, decline };
-    for (const t of m.txns) {
+    for (const t of m.atxns) {
       if (t.type !== 'expense' || t.future || t.month < factMonths[0] || t.month > factMonths[1] || isTaxCategory(t.category)) continue;
       const v = rates.convert(t.amount, m.accountById.get(t.account)?.currency ?? cur, cur, t.date);
       if (v == null) continue;
@@ -184,7 +184,7 @@
   {:else if !p}
     <div class="empty card">
       <h3>Прогноза пока нет</h3>
-      <p class="muted">Его собирает Claude по вашим операциям в файл projection.csv в репозитории с данными. Попросите собрать прогноз.</p>
+      <p class="muted">Его собирает Claude по вашим транзакциям в файл projection.csv в репозитории с данными. Попросите собрать прогноз.</p>
     </div>
   {:else if !rates.data}
     <p class="muted center">{rates.failed ? 'Не удалось загрузить курсы валют.' : 'Загружаю курсы валют…'}</p>

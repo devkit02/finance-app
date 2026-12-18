@@ -10,11 +10,10 @@
 
   const m = $derived(app.model);
   const active = $derived(m.accounts.filter((a) => !a.archived));
-  // «Всего» — только свободные деньги. Вложения и имущество, долги и оплаченное наперёд — отдельно.
+  // «Всего» — только свободные деньги. Вложения и имущество, долги — отдельно.
   const regular = $derived(active.filter(isMoneyAccount));
   const assets = $derived(active.filter(isHolding));
   const debts = $derived(active.filter((a) => a.kind === 'debt'));
-  const prepaid = $derived(active.filter((a) => a.kind === 'prepaid'));
   const archived = $derived(m.accounts.filter((a) => a.archived));
   const pendingAcc = $derived(new Set(m.txns.filter((t) => t.pending).flatMap((t) => [t.account, t.toAccount])));
 
@@ -33,7 +32,6 @@
     savings: 'Конверт',
     investment: 'Инвестиции',
     debt: 'Долг',
-    prepaid: 'Оплачено наперёд',
     asset: 'Имущество',
   };
 
@@ -43,9 +41,8 @@
   let editing = $state(false);
   let orderRegular = $state<string[]>([]);
   let orderDebts = $state<string[]>([]);
-  let orderPrepaid = $state<string[]>([]);
   let orderAssets = $state<string[]>([]);
-  type ListKey = 'r' | 'a' | 'd' | 'p';
+  type ListKey = 'r' | 'a' | 'd';
   let drag = $state<{ list: ListKey; id: string; dy: number } | null>(null);
   let startY = 0;
   const ROW_H = 60;
@@ -53,15 +50,14 @@
   function startEdit() {
     orderRegular = regular.map((a) => a.id);
     orderDebts = debts.map((a) => a.id);
-    orderPrepaid = prepaid.map((a) => a.id);
     orderAssets = assets.map((a) => a.id);
     editing = true;
   }
 
   function finishEdit() {
     editing = false;
-    const before = [...regular, ...assets, ...debts, ...prepaid].map((a) => a.id).join(',');
-    const order = [...orderRegular, ...orderAssets, ...orderDebts, ...orderPrepaid];
+    const before = [...regular, ...assets, ...debts].map((a) => a.id).join(',');
+    const order = [...orderRegular, ...orderAssets, ...orderDebts];
     if (order.join(',') === before) return;
     app.enqueue({
       kind: 'reorderAccounts',
@@ -78,7 +74,7 @@
 
   function move(e: PointerEvent) {
     if (!drag) return;
-    const arr = { r: orderRegular, a: orderAssets, d: orderDebts, p: orderPrepaid }[drag.list];
+    const arr = { r: orderRegular, a: orderAssets, d: orderDebts }[drag.list];
     let dy = e.clientY - startY;
     let i = arr.indexOf(drag.id);
     while (dy > ROW_H / 2 && i < arr.length - 1) {
@@ -165,10 +161,6 @@
       <div class="section-title">Долги</div>
       {@render reorderList(orderDebts, 'd')}
     {/if}
-    {#if orderPrepaid.length}
-      <div class="section-title">Оплачено наперёд</div>
-      {@render reorderList(orderPrepaid, 'p')}
-    {/if}
   {:else}
     {#if total !== null}
       <div class="total">
@@ -191,13 +183,6 @@
       <div class="grid">
         {#each debts as a (a.id)}{@render card(a)}{/each}
       </div>
-    {/if}
-    {#if prepaid.length}
-      <div class="section-title">Оплачено наперёд</div>
-      <div class="grid">
-        {#each prepaid as a (a.id)}{@render card(a)}{/each}
-      </div>
-      <p class="hint muted sub">Уже заплачено за будущие месяцы: в «Всего» и капитал не входит, каждый месяц отсюда списывается его часть.</p>
     {/if}
     {#if archived.length}
       <button class="more" onclick={() => (showArchived = !showArchived)}>

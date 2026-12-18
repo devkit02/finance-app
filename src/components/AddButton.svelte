@@ -54,7 +54,7 @@
     class="fab"
     class:open
     onclick={press}
-    aria-label={open ? 'Закрыть' : onAccounts ? 'Новый счёт' : 'Новая операция'}
+    aria-label={open ? 'Закрыть' : onAccounts ? 'Новый счёт' : 'Новая транзакция'}
     aria-expanded={open}
     disabled={!app.snapshot}>
     <Icon name="plus" size={28} stroke={2.4} />
