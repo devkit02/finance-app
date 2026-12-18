@@ -4,18 +4,18 @@
   import { app } from '../lib/store.svelte';
 
   let token = $state(app.settings.token);
-  let repo = $state(`${app.settings.owner}/${app.settings.repo}`);
-  let branch = $state(app.settings.branch);
+  const savedRepo = () => (app.settings.owner ? `${app.settings.owner}/${app.settings.repo}` : '');
+  let repo = $state(savedRepo());
   let showToken = $state(false);
 
   const dirty = $derived(
-    token !== app.settings.token || repo !== `${app.settings.owner}/${app.settings.repo}` || branch !== app.settings.branch,
+    token !== app.settings.token || repo.trim() !== savedRepo(),
   );
 
   async function save() {
     const [owner = '', name = ''] = repo.trim().split('/');
-    const repoChanged = owner !== app.settings.owner || name !== app.settings.repo || branch.trim() !== app.settings.branch;
-    app.saveSettings({ token: token.trim(), owner, repo: name, branch: branch.trim() || 'main' });
+    const repoChanged = owner !== app.settings.owner || name !== app.settings.repo;
+    app.saveSettings({ token: token.trim(), owner, repo: name, branch: 'main' });
     if (repoChanged && app.snapshot) await app.resetLocal();
     else await app.sync();
   }
@@ -56,20 +56,12 @@
       <span class="label">Репозиторий</span>
       <input class="field" bind:value={repo} placeholder="owner/repo" autocapitalize="off" spellcheck="false" />
     </label>
-    <label class="item">
-      <span class="label">Ветка</span>
-      <input class="field" bind:value={branch} placeholder="main" autocapitalize="off" spellcheck="false" />
-    </label>
     <div class="item">
       <button class="btn primary wide" onclick={save} disabled={app.syncing}>
         {dirty ? 'Сохранить и проверить' : 'Проверить подключение'}
       </button>
     </div>
   </div>
-  <p class="note muted">
-    Токен хранится только на этом устройстве. На iPhone приложение с экрана «Домой» хранит данные отдельно от Safari,
-    поэтому токен вводится уже в нём.
-  </p>
 
   <div class="section-title">Синхронизация</div>
   <div class="card group">

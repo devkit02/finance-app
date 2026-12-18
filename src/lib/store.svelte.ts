@@ -28,7 +28,8 @@ export interface SyncError {
 }
 
 const SETTINGS_KEY = 'finance.settings';
-const DEFAULT_SETTINGS: Settings = { token: '', owner: 'devkit02', repo: 'finance-data', branch: 'main', currency: 'EUR' };
+// Репозиторий вводится в настройках: в публичном коде его имени нет. Ветка всегда main.
+const DEFAULT_SETTINGS: Settings = { token: '', owner: '', repo: '', branch: 'main', currency: 'EUR' };
 
 function loadSettings(): Settings {
   try {
