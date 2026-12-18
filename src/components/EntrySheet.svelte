@@ -10,6 +10,7 @@
   let { entry }: { entry: EntryState } = $props();
 
   const editTxn = untrack(() => (entry.kind === 'edit' ? entry.txn : undefined));
+  const refundFor = untrack(() => (entry.kind === 'refund' ? entry.purchase : undefined));
   let picking = $state(false);
   let form = $state<ReturnType<typeof TxnForm>>();
 
@@ -21,9 +22,14 @@
   });
 </script>
 
-<Sheet title={editTxn ? 'Операция' : 'Новая операция'} onclose={() => ui.close()}>
+<Sheet title={editTxn ? 'Операция' : refundFor ? 'Возврат' : 'Новая операция'} onclose={() => ui.close()}>
   <div bind:this={anchor} hidden></div>
-  <TxnForm bind:this={form} txn={editTxn} newType={entry.kind === 'new' ? entry.type : undefined} onpicking={(p) => (picking = p)} />
+  <TxnForm
+    bind:this={form}
+    txn={editTxn}
+    newType={entry.kind === 'new' ? entry.type : undefined}
+    {refundFor}
+    onpicking={(p) => (picking = p)} />
 
   {#snippet footer()}
     {#if !picking}

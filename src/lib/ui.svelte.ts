@@ -3,7 +3,7 @@
 import type { Txn } from './model';
 
 export type NewType = 'expense' | 'income' | 'transfer';
-export type EntryState = { kind: 'new'; type: NewType } | { kind: 'edit'; txn: Txn };
+export type EntryState = { kind: 'new'; type: NewType } | { kind: 'edit'; txn: Txn } | { kind: 'refund'; purchase: Txn };
 
 class UI {
   entry = $state<EntryState | null>(null);
@@ -18,6 +18,11 @@ class UI {
 
   openEdit(txn: Txn): void {
     this.entry = { kind: 'edit', txn };
+  }
+
+  /** Новый возврат за покупку: форма заполнена по ней. */
+  openRefund(purchase: Txn): void {
+    this.entry = { kind: 'refund', purchase };
   }
 
   close(): void {

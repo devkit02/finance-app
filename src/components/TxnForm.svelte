@@ -1,12 +1,13 @@
 <script lang="ts">
   // Форма операции. Счёт по умолчанию не выбирается: его всегда указывают явно.
   // После неудачной попытки сохранить обязательные пустые поля подсвечиваются.
+  // Возврат за покупку открывается из неё кнопкой «Вернуть»: счёт, категория, теги и остаток суммы — из покупки.
 
   import { colors } from '../lib/colors.svelte';
   import type { Row } from '../lib/csv';
   import { describeRow } from '../lib/describe';
-  import { centsToInput, centsToStr, currencySymbol, formatMonth, localDate, localTime, parseUserAmount, shiftMonth } from '../lib/format';
-  import { categoryLabel, isLeaf, isPayroll, newTxnId, payrollMonth, topCategory, type Account, type Txn } from '../lib/model';
+  import { centsToInput, centsToStr, currencySymbol, formatDateShort, formatMoney, formatMonth, localDate, localTime, parseUserAmount, shiftMonth } from '../lib/format';
+  import { categoryLabel, isLeaf, isPayroll, newTxnId, payrollMonth, refundedByCurrency, topCategory, type Account, type Txn } from '../lib/model';
   import { app } from '../lib/store.svelte';
   import { ui } from '../lib/ui.svelte';
   import { untrack } from 'svelte';
@@ -14,7 +15,12 @@
   import Icon from './Icon.svelte';
   import TypeMark from './TypeMark.svelte';
 
-  let { txn, newType, onpicking }: { txn?: Txn; newType?: 'expense' | 'income' | 'transfer'; onpicking?: (on: boolean) => void } = $props();
+  let {
+    txn,
+    newType,
+    refundFor,
+    onpicking,
+  }: { txn?: Txn; newType?: 'expense' | 'income' | 'transfer'; refundFor?: Txn; onpicking?: (on: boolean) => void } = $props();
 
   const m = $derived(app.model);
   type FType = 'expense' | 'income' | 'transfer';
@@ -36,9 +42,31 @@
         counterparty: txn.counterparty,
         tags: [...txn.tags],
         period: txn.row.period ?? '',
+        link: txn.refundOf,
       };
     }
     const now = new Date();
+    if (refundFor) {
+      // Сумма — сколько ещё не вернули в валюте покупки.
+      const cur = m.accountById.get(refundFor.account)?.currency ?? '';
+      const left = -refundFor.amount - (refundedByCurrency(m, refundFor).get(cur) ?? 0);
+      return {
+        type: 'expense' as FType,
+        amount: left > 0 ? centsToInput(left) : '',
+        flip: true,
+        account: refundFor.account as string | null,
+        toAccount: null as string | null,
+        toAmount: '',
+        category: (refundFor.category || null) as string | null,
+        date: localDate(now),
+        time: localTime(now),
+        note: '',
+        counterparty: '',
+        tags: [...refundFor.tags],
+        period: '',
+        link: refundFor.id,
+      };
+    }
     return {
       type: (newType ?? 'expense') as FType,
       amount: '',
@@ -53,6 +81,7 @@
       counterparty: '',
       tags: [] as string[],
       period: '',
+      link: '',
     };
   });
 
@@ -70,6 +99,8 @@
   let tags = $state<string[]>(init.tags);
   // За какой месяц зарплата или налог. Пусто — по правилу payrollMonth; в файл пишется, только если отличается.
   let period = $state(init.period);
+  // Покупка, за которую возврат: id в колонке refund_of. Пишется, только пока это возврат (расход с плюсом).
+  let link = $state(init.link);
   let tried = $state(false);
   let picking = $state(false);
   let showMore = $state(!!(init.counterparty || init.tags.length));
@@ -93,6 +124,14 @@
   const acc = $derived(account ? m.accountById.get(account) : undefined);
   const toAcc = $derived(toAccount ? m.accountById.get(toAccount) : undefined);
   const sameCurrency = $derived(!acc || !toAcc || acc.currency === toAcc.currency);
+
+  const isRefund = $derived(type === 'expense' && flip);
+  const purchase = $derived(link ? m.txnById.get(link) : undefined);
+  // Покупка, открытая на правку: вместо переключателя «Возврат» у неё кнопка «Вернуть» и список возвратов.
+  const isPurchase = $derived(!!txn && txn.type === 'expense' && txn.amount < 0 && type === 'expense' && !flip);
+  const ownRefunds = $derived(txn ? (m.refunds.get(txn.id) ?? []) : []);
+  const txnTitle = (t: Txn) => t.note || categoryLabel(m, t.category);
+  const txnMoney = (t: Txn) => formatMoney(t.amount, m.accountById.get(t.account)?.currency ?? '', { plus: true });
 
   function usable(a: Account, forTransfer: boolean, current: string | null) {
     if (a.id === current) return true;
@@ -156,6 +195,7 @@
       note: note.trim(),
       tags: tags.join(';'),
       period: payroll && period && period !== ruleMonth ? period : '',
+      refund_of: isRefund ? link : '',
     };
   }
 
@@ -192,7 +232,8 @@
 
   function remove() {
     if (!txn) return;
-    if (!confirm('Удалить операцию? Её можно будет вернуть только из истории репозитория.')) return;
+    const orphans = ownRefunds.length ? ' Возвраты за неё останутся, но без связи с покупкой.' : '';
+    if (!confirm('Удалить операцию? Её можно будет вернуть только из истории репозитория.' + orphans)) return;
     app.enqueue({
       kind: 'delete',
       opId: crypto.randomUUID(),
@@ -273,15 +314,56 @@
         <input class="amount num" inputmode="decimal" placeholder="0" bind:value={amountStr} aria-label="Сумма" />
         <span class="cur">{acc ? currencySymbol(acc.currency) : ''}</span>
       </div>
-      {#if type === 'expense'}
+      {#if isPurchase && txn}
+        <div class="flip-row">
+          <button class="chip" onclick={() => ui.openRefund(txn)}>
+            <Icon name="undo" size={16} /> Вернуть
+          </button>
+          <span class="hint muted">Записать деньги, которые вернули за эту покупку</span>
+        </div>
+        {#if ownRefunds.length}
+          <div class="block">
+            <span class="label">Возвраты</span>
+            <div class="links">
+              {#each ownRefunds as r (r.id)}
+                <button class="link-row" onclick={() => ui.openEdit(r)}>
+                  <span>{formatDateShort(r.date)} · {m.accountById.get(r.account)?.name ?? r.account}</span>
+                  <span class="num pos">{txnMoney(r)}</span>
+                </button>
+              {/each}
+            </div>
+          </div>
+        {/if}
+      {:else if type === 'expense'}
         <div class="flip-row">
           <button class="chip" class:on={flip} onclick={() => (flip = !flip)}>
             <Icon name="undo" size={16} /> Возврат
           </button>
           <span class="hint muted">
-            {flip ? 'Деньги вернулись: возврат покупки, чья-то доля, кешбек, продажа вещи' : ''}
+            {flip && !link ? 'Деньги вернулись: кешбек, чья-то доля, продажа вещи. Возврат за одну покупку — кнопкой «Вернуть» в ней' : ''}
           </span>
         </div>
+        {#if isRefund && link}
+          <div class="block">
+            <span class="label">Возврат за</span>
+            <div class="links">
+              <div class="link-row">
+                {#if purchase}
+                  <span class="link-main">
+                    <span class="link-title">{txnTitle(purchase)}</span>
+                    <span class="hint muted">{formatDateShort(purchase.date)} · {txnMoney(purchase)}</span>
+                  </span>
+                {:else}
+                  <span class="muted">Покупка не найдена: её удалили</span>
+                {/if}
+                <button class="unlink" onclick={() => (link = '')} aria-label="Отвязать от покупки"><Icon name="x" size={18} /></button>
+              </div>
+            </div>
+            {#if purchase && validDate && purchase.month !== date.slice(0, 7)}
+              <span class="hint muted">В аналитике считается за {formatMonth(purchase.month, purchase.month.slice(0, 4) !== date.slice(0, 4)).toLowerCase()} — месяц покупки. На счёте деньги — в день даты.</span>
+            {/if}
+          </div>
+        {/if}
       {:else if type === 'income' && flip}
         <div class="flip-row">
           <button class="chip on" onclick={() => (flip = false)}>Минус</button>
@@ -538,6 +620,47 @@
     min-width: 0;
     -webkit-appearance: none;
     appearance: none;
+  }
+  .links {
+    border-radius: 14px;
+    background: var(--surface);
+    overflow: hidden;
+  }
+  .link-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    width: 100%;
+    min-height: 48px;
+    padding: 8px 8px 8px 14px;
+    text-align: left;
+  }
+  button.link-row {
+    padding-right: 14px;
+  }
+  .link-row + .link-row {
+    border-top: 1px solid var(--line);
+  }
+  .link-main {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .link-title {
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .unlink {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 36px;
+    height: 36px;
+    border-radius: 18px;
+    color: var(--text-2);
   }
   .more {
     display: inline-flex;

@@ -2,7 +2,7 @@
   import { categoryIconSvg } from '../lib/categoryIcons';
   import { colors } from '../lib/colors.svelte';
   import { formatMonth, formatMoney } from '../lib/format';
-  import { topCategory, type Model, type Txn } from '../lib/model';
+  import { refundedByCurrency, topCategory, type Model, type Txn } from '../lib/model';
   import Icon from './Icon.svelte';
 
   let {
@@ -19,16 +19,27 @@
   const top = $derived(topCategory(m, t.category));
   const isTransfer = $derived(t.type === 'transfer');
 
-  const title = $derived(t.note || cat?.name || (isTransfer ? 'Перевод' : t.type === 'opening' ? 'Начальный остаток' : ''));
+  // Возврат без описания называется по покупке, за которую он.
+  const purchase = $derived(t.refundOf && t.amount > 0 ? m.txnById.get(t.refundOf) : undefined);
+  const title = $derived(
+    t.note ||
+      (purchase ? 'Возврат: ' + (purchase.note || m.categoryById.get(purchase.category)?.name || '') : '') ||
+      cat?.name ||
+      (isTransfer ? 'Перевод' : t.type === 'opening' ? 'Начальный остаток' : ''),
+  );
 
   const subtitle = $derived.by(() => {
     if (isTransfer) return `${acc?.name ?? t.account} ${acc?.currency ?? ''} → ${toAcc?.name ?? t.toAccount} ${toAcc?.currency ?? ''}`;
     const parts: string[] = [];
-    if (t.note && cat) parts.push(cat.name);
+    if ((t.note || purchase) && cat) parts.push(cat.name);
     if (!account) parts.push(acc ? `${acc.name} ${acc.currency}` : t.account);
     if (t.counterparty) parts.push(t.counterparty);
     // Зарплата и налоги за другой месяц: в аналитике они стоят в нём.
     if (t.month !== t.date.slice(0, 7)) parts.push('за ' + formatMonth(t.month, t.month.slice(0, 4) !== t.date.slice(0, 4)).toLowerCase());
+    if (m.refunds.has(t.id)) {
+      const back = [...refundedByCurrency(m, t)].map(([c, v]) => formatMoney(v, c));
+      parts.push('вернули ' + back.join(' + '));
+    }
     return parts.join(' · ');
   });
 

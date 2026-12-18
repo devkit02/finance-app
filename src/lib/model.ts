@@ -14,7 +14,7 @@ export const PROJECTION_PATH = 'projection.csv';
 export const TXN_DIR = 'transactions/';
 export const TXN_COLUMNS = [
   'id', 'date', 'time', 'type', 'account', 'amount', 'category',
-  'to_account', 'to_amount', 'counterparty', 'note', 'tags', 'period',
+  'to_account', 'to_amount', 'counterparty', 'note', 'tags', 'period', 'refund_of',
 ];
 
 export function isDataPath(path: string): boolean {
@@ -98,7 +98,9 @@ export interface Txn {
   counterparty: string;
   note: string;
   tags: string[];
-  /** Месяц, за который доход или налог («2026-10»): колонка period, а если она пустая — правило payrollMonth. */
+  /** Id покупки, за которую этот возврат (колонка refund_of); пусто — не возврат за конкретную покупку. */
+  refundOf: string;
+  /** Месяц, за который операция («2026-10»): колонка period; у возврата за покупку — месяц покупки; иначе правило payrollMonth. */
   month: string;
   /** Дата для аналитики: сама date, если она в month, иначе последний (или первый) день month. */
   adate: string;
@@ -131,6 +133,8 @@ export interface Model {
   /** Все транзакции от старых к новым. */
   txns: Txn[];
   txnById: Map<string, Txn>;
+  /** Возвраты за покупку по её id, от старых к новым. */
+  refunds: Map<string, Txn[]>;
   /** Балансы на сегодня: операции будущих дат не учитываются. */
   balances: Map<string, number>;
   txnHeader: string[];
@@ -227,6 +231,7 @@ export function buildModel(files: Files, pendingIds: Set<string>, today: string)
         counterparty: r.counterparty,
         note: r.note,
         tags: r.tags ? r.tags.split(';').filter(Boolean) : [],
+        refundOf: r.refund_of ?? '',
         month: '',
         adate: '',
         row: r,
@@ -239,9 +244,21 @@ export function buildModel(files: Files, pendingIds: Set<string>, today: string)
   // Файлы уже упорядочены, но сортировка страхует от ручных правок не по порядку.
   txns.sort((a, b) => (a.date === b.date ? (a.time < b.time ? -1 : a.time > b.time ? 1 : 0) : a.date < b.date ? -1 : 1));
   txns.forEach((t, i) => (t.seq = i));
+  const txnById = new Map(txns.map((t) => [t.id, t]));
+  const ownPeriod = (t: Txn) => /^\d{4}-\d{2}$/.test(t.row.period ?? '');
+  for (const t of txns) t.month = ownPeriod(t) ? t.row.period : payrollMonth(t.date, t.type, t.category);
+  // Возврат за покупку считается в месяце покупки: покупка как будто стоила меньше.
+  const refunds = new Map<string, Txn[]>();
+  for (const t of txns) {
+    const p = refundTarget(t, txnById);
+    if (!p) continue;
+    const list = refunds.get(p.id);
+    if (list) list.push(t);
+    else refunds.set(p.id, [t]);
+    if (!ownPeriod(t)) t.month = p.month;
+  }
   let firstDate = '';
   for (const t of txns) {
-    t.month = /^\d{4}-\d{2}$/.test(t.row.period ?? '') ? t.row.period : payrollMonth(t.date, t.type, t.category);
     t.adate = dateInMonth(t.date, t.month);
     if (!firstDate || t.adate < firstDate) firstDate = t.adate;
   }
@@ -262,13 +279,31 @@ export function buildModel(files: Files, pendingIds: Set<string>, today: string)
     tags,
     tagById: new Map(tags.map((t) => [t.id, t])),
     txns,
-    txnById: new Map(txns.map((t) => [t.id, t])),
+    txnById,
+    refunds,
     balances,
     txnHeader,
     assetEvents,
     firstDate,
     projectionRows: files[PROJECTION_PATH] ? table(PROJECTION_PATH, files[PROJECTION_PATH]).rows.map((r) => r.values) : [],
   };
+}
+
+/** Покупка, за которую этот возврат: только расход с плюсом за расход с минусом. Связь с чем-то другим не учитывается. */
+function refundTarget(t: Txn, byId: Map<string, Txn>): Txn | undefined {
+  if (!t.refundOf || t.type !== 'expense' || t.amount <= 0) return undefined;
+  const p = byId.get(t.refundOf);
+  return p && p.type === 'expense' && p.amount < 0 ? p : undefined;
+}
+
+/** Сколько вернули за покупку, по валютам счетов, куда пришли деньги. */
+export function refundedByCurrency(m: Model, purchase: Txn): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const r of m.refunds.get(purchase.id) ?? []) {
+    const cur = m.accountById.get(r.account)?.currency ?? '';
+    out.set(cur, (out.get(cur) ?? 0) + r.amount);
+  }
+  return out;
 }
 
 /** Зарплата. Её, как и налоги, приложение считает за месяц, когда она заработана. */

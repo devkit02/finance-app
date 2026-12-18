@@ -1,6 +1,7 @@
 // Тексты коммитов. Пишутся так, чтобы история репозитория читалась без открытия diff.
 
 import type { Row } from './csv';
+import { formatDateShort } from './format';
 import { categoryLabel, type Model } from './model';
 
 function acc(m: Model, id: string): string {
@@ -22,7 +23,9 @@ export function describeRow(m: Model, r: Row): string {
       return `Доход ${money(m, r.amount, r.account)}, ${acc(m, r.account)}, ${categoryLabel(m, r.category)}${note}`;
     case 'expense': {
       const kind = r.amount.startsWith('-') ? 'Расход' : 'Возврат';
-      return `${kind} ${money(m, r.amount, r.account)}, ${acc(m, r.account)}, ${categoryLabel(m, r.category)}${note}`;
+      const p = r.refund_of ? m.txnById.get(r.refund_of) : undefined;
+      const of = p ? ` (за «${p.note || categoryLabel(m, p.category)}» от ${formatDateShort(p.date)})` : '';
+      return `${kind} ${money(m, r.amount, r.account)}, ${acc(m, r.account)}, ${categoryLabel(m, r.category)}${note}${of}`;
     }
     default:
       return `${r.type} ${money(m, r.amount, r.account)}, ${acc(m, r.account)}${note}`;
