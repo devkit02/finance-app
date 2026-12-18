@@ -22,6 +22,14 @@ export function parseUserAmount(s: string): number | null {
   return Number(int) * 100 + Number((frac + '00').slice(0, 2));
 }
 
+/** То же, но с минусом впереди (обычным или «−»): остаток кредитки, долг. Пустая строка — null. */
+export function parseSignedAmount(s: string): number | null {
+  const t = s.trim();
+  const neg = t.startsWith('-') || t.startsWith('−');
+  const c = parseUserAmount(neg ? t.slice(1) : t);
+  return c !== null && neg ? -c : c;
+}
+
 export function centsToInput(c: number): string {
   const a = Math.abs(c);
   const frac = a % 100;

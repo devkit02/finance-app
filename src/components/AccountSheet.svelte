@@ -1,7 +1,7 @@
 <script lang="ts">
   // Новый счёт: строка в accounts.csv и, если задан, начальный остаток сегодняшним днём в 00:00.
 
-  import { centsToStr, currencySymbol, localDate } from '../lib/format';
+  import { centsToStr, currencySymbol, localDate, parseSignedAmount } from '../lib/format';
   import { newTxnId } from '../lib/model';
   import { app } from '../lib/store.svelte';
   import { ui } from '../lib/ui.svelte';
@@ -27,15 +27,7 @@
   let tried = $state(false);
 
   // Остаток может быть с минусом: например, кредитка или мой долг человеку.
-  const balance = $derived.by(() => {
-    const t = balanceStr.replace(/[\s  ']/g, '').replace(',', '.').replace('−', '-');
-    if (!t) return 0;
-    if (!/^-?\d+(\.\d{0,2})?$/.test(t)) return null;
-    const neg = t.startsWith('-');
-    const [int, frac = ''] = t.replace('-', '').split('.');
-    const c = Number(int) * 100 + Number((frac + '00').slice(0, 2));
-    return neg ? -c : c;
-  });
+  const balance = $derived(balanceStr.trim() ? parseSignedAmount(balanceStr) : 0);
 
   const missing = $derived({ name: !name.trim(), currency: !currency, balance: balance === null });
 
