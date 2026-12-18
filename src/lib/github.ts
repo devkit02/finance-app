@@ -18,6 +18,9 @@ export class GitHubError extends Error {
   }
 }
 
+/** Ответа от GitHub нет: нет сети или соединение оборвалось. */
+export class NetworkError extends Error {}
+
 async function api<T>(conf: RepoConf, path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
   const headers: Record<string, string> = {
     Authorization: `Bearer ${conf.token}`,
@@ -25,22 +28,29 @@ async function api<T>(conf: RepoConf, path: string, init: { method?: string; bod
     'X-GitHub-Api-Version': '2022-11-28',
   };
   if (init.body !== undefined) headers['Content-Type'] = 'application/json';
-  const res = await fetch(`https://api.github.com/repos/${conf.owner}/${conf.repo}${path}`, {
-    method: init.method ?? 'GET',
-    headers,
-    body: init.body === undefined ? undefined : JSON.stringify(init.body),
-    cache: 'no-store',
-  });
+  let res: Response;
+  let text: string;
+  try {
+    res = await fetch(`https://api.github.com/repos/${conf.owner}/${conf.repo}${path}`, {
+      method: init.method ?? 'GET',
+      headers,
+      body: init.body === undefined ? undefined : JSON.stringify(init.body),
+      cache: 'no-store',
+    });
+    text = await res.text();
+  } catch (e) {
+    throw new NetworkError(e instanceof Error ? e.message : String(e));
+  }
   if (!res.ok) {
     let msg = res.statusText;
     try {
-      msg = (await res.json()).message ?? msg;
+      msg = JSON.parse(text).message ?? msg;
     } catch {
-      /* пустой ответ */
+      /* ответ не JSON */
     }
     throw new GitHubError(res.status, msg);
   }
-  return res.json() as Promise<T>;
+  return JSON.parse(text) as T;
 }
 
 export async function getHead(conf: RepoConf): Promise<string> {
@@ -61,6 +71,8 @@ export interface TreeEntry {
 
 export async function getTree(conf: RepoConf, tree: string): Promise<TreeEntry[]> {
   const r = await api<{ tree: TreeEntry[]; truncated: boolean }>(conf, `/git/trees/${tree}?recursive=1`);
+  // Неполный список опасен: файл, которого нет в списке, при записи создался бы заново поверх настоящего.
+  if (r.truncated) throw new Error('Репозиторий слишком большой: GitHub отдал не все файлы.');
   return r.tree;
 }
 

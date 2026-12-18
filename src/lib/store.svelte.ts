@@ -81,7 +81,7 @@ function describeError(e: unknown): SyncError {
       return { kind: 'auth', message: 'Репозиторий или ветка не найдены. Проверьте имя в настройках и доступ токена к репозиторию.' };
     return { kind: 'other', message: `GitHub ответил ${e.status}: ${e.message}` };
   }
-  if (e instanceof TypeError) return { kind: 'offline', message: 'Нет связи с GitHub.' };
+  if (e instanceof gh.NetworkError) return { kind: 'offline', message: 'Нет связи с GitHub.' };
   return { kind: 'other', message: e instanceof Error ? e.message : String(e) };
 }
 
