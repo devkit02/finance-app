@@ -9,6 +9,7 @@ export type Files = Record<string, string>;
 export const ACCOUNTS_PATH = 'accounts.csv';
 export const CATEGORIES_PATH = 'categories.csv';
 export const TAGS_PATH = 'tags.csv';
+export const ASSETS_PATH = 'assets.csv';
 export const TXN_DIR = 'transactions/';
 export const TXN_COLUMNS = [
   'id', 'date', 'time', 'type', 'account', 'amount', 'category',
@@ -16,7 +17,7 @@ export const TXN_COLUMNS = [
 ];
 
 export function isDataPath(path: string): boolean {
-  return path === ACCOUNTS_PATH || path === CATEGORIES_PATH || path === TAGS_PATH || isTxnPath(path);
+  return path === ACCOUNTS_PATH || path === CATEGORIES_PATH || path === TAGS_PATH || path === ASSETS_PATH || isTxnPath(path);
 }
 
 export function isTxnPath(path: string): boolean {
@@ -27,7 +28,12 @@ export function txnPath(date: string): string {
   return `${TXN_DIR}${date.slice(0, 4)}.csv`;
 }
 
-export type AccountKind = 'bank' | 'cash' | 'savings' | 'investment' | 'debt' | string;
+export type AccountKind = 'bank' | 'cash' | 'savings' | 'investment' | 'debt' | 'prepaid' | 'asset' | string;
+
+/** Счета, которые не входят во «Всего на счетах»: долги, оплаченное наперёд, имущество. */
+export function isMoneyAccount(a: Account): boolean {
+  return a.kind !== 'debt' && a.kind !== 'prepaid' && a.kind !== 'asset';
+}
 export type TxnType = 'expense' | 'income' | 'transfer' | 'opening';
 
 export interface Account {
@@ -80,6 +86,16 @@ export interface Txn {
   seq: number;
 }
 
+/** Строка assets.csv: событие, по которому считается стоимость имущества. */
+export interface AssetEvent {
+  account: string;
+  date: string;
+  event: string;
+  value: string;
+  category: string;
+  note: string;
+}
+
 export interface Model {
   accounts: Account[];
   accountById: Map<string, Account>;
@@ -93,6 +109,7 @@ export interface Model {
   /** Балансы на сегодня: операции будущих дат не учитываются. */
   balances: Map<string, number>;
   txnHeader: string[];
+  assetEvents: AssetEvent[];
 }
 
 const tableCache = new Map<string, { text: string; table: Table }>();
@@ -154,6 +171,13 @@ export function buildModel(files: Files, pendingIds: Set<string>, today: string)
     }
   }
 
+  const assetEvents: AssetEvent[] = [];
+  if (files[ASSETS_PATH]) {
+    for (const { values: r } of table(ASSETS_PATH, files[ASSETS_PATH]).rows) {
+      assetEvents.push({ account: r.account, date: r.date, event: r.event, value: r.value, category: r.category ?? '', note: r.note ?? '' });
+    }
+  }
+
   const txns: Txn[] = [];
   let txnHeader = TXN_COLUMNS;
   for (const path of txnPaths(files)) {
@@ -203,6 +227,7 @@ export function buildModel(files: Files, pendingIds: Set<string>, today: string)
     txnById: new Map(txns.map((t) => [t.id, t])),
     balances,
     txnHeader,
+    assetEvents,
   };
 }
 

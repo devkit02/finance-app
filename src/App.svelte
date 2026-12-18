@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { useRegisterSW } from 'virtual:pwa-register/svelte';
+  import AddButton from './components/AddButton.svelte';
+  import Drawer from './components/Drawer.svelte';
   import EntrySheet from './components/EntrySheet.svelte';
   import Icon from './components/Icon.svelte';
   import { rates } from './lib/rates.svelte';
@@ -9,6 +11,8 @@
   import { ui } from './lib/ui.svelte';
   import Accounts from './screens/Accounts.svelte';
   import Analytics from './screens/Analytics.svelte';
+  import Asset from './screens/Asset.svelte';
+  import Capital from './screens/Capital.svelte';
   import Settings from './screens/Settings.svelte';
   import Transactions from './screens/Transactions.svelte';
 
@@ -25,13 +29,6 @@
     app.init();
     rates.load();
   });
-
-  const tabs = [
-    { path: '/', icon: 'wallet', label: 'Счета' },
-    { path: '/ops', icon: 'list', label: 'Операции' },
-    { path: '/stats', icon: 'pie', label: 'Аналитика' },
-    { path: '/settings', icon: 'settings', label: 'Настройки' },
-  ];
 
   $effect(() => {
     void router.path;
@@ -54,6 +51,12 @@
       <Transactions />
     {:else if router.path === '/stats'}
       <Analytics />
+    {:else if router.path === '/capital'}
+      <Capital />
+    {:else if router.path === '/asset'}
+      {#key router.params.id}
+        <Asset id={router.params.id ?? ''} />
+      {/key}
     {:else if router.path === '/settings'}
       <Settings />
     {:else}
@@ -61,19 +64,11 @@
     {/if}
   </main>
 
-  <nav class="tabbar">
-    <div class="tabs">
-      {#each tabs.slice(0, 2) as t (t.path)}
-        <a href={'#' + t.path} class:on={router.path === t.path}><Icon name={t.icon} size={23} /><span>{t.label}</span></a>
-      {/each}
-      <button class="add" onclick={() => ui.openNew()} aria-label="Новая операция" disabled={!app.snapshot}>
-        <Icon name="plus" size={28} stroke={2.4} />
-      </button>
-      {#each tabs.slice(2) as t (t.path)}
-        <a href={'#' + t.path} class:on={router.path === t.path}><Icon name={t.icon} size={23} /><span>{t.label}</span></a>
-      {/each}
-    </div>
-  </nav>
+  <AddButton />
+
+  {#if ui.menu}
+    <Drawer />
+  {/if}
 
   {#if ui.entry}
     {#key ui.entry}
@@ -96,7 +91,8 @@
 <style>
   .shell {
     min-height: 100dvh;
-    padding-bottom: calc(var(--nav-h) + var(--safe-bottom) + 16px);
+    /* Место под кнопкой «+», чтобы она не закрывала последнюю строку. */
+    padding-bottom: calc(var(--safe-bottom) + 96px);
   }
   .banner {
     display: flex;
@@ -112,62 +108,10 @@
   .banner + main :global(header) {
     padding-top: 10px;
   }
-  .tabbar {
-    position: fixed;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    z-index: 20;
-    padding-bottom: var(--safe-bottom);
-    background: color-mix(in srgb, var(--surface) 86%, transparent);
-    backdrop-filter: saturate(180%) blur(20px);
-    -webkit-backdrop-filter: saturate(180%) blur(20px);
-    border-top: 1px solid var(--line);
-  }
-  .tabs {
-    display: grid;
-    grid-template-columns: repeat(5, 1fr);
-    align-items: center;
-    max-width: 640px;
-    height: var(--nav-h);
-    margin: 0 auto;
-  }
-  .tabs a {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 2px;
-    font-size: 10.5px;
-    font-weight: 600;
-    color: var(--text-3);
-    text-decoration: none;
-    padding-top: 4px;
-  }
-  .tabs a.on {
-    color: var(--accent);
-  }
-  .add {
-    justify-self: center;
-    display: grid;
-    place-items: center;
-    width: 54px;
-    height: 54px;
-    border-radius: 18px;
-    background: linear-gradient(145deg, var(--accent-2), var(--accent));
-    color: var(--on-accent);
-    box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 40%, transparent);
-    transition: transform 0.12s ease;
-  }
-  .add:active {
-    transform: scale(0.92);
-  }
-  .add:disabled {
-    opacity: 0.4;
-  }
   .toast {
     position: fixed;
     left: 50%;
-    bottom: calc(var(--nav-h) + var(--safe-bottom) + 18px);
+    bottom: calc(var(--safe-bottom) + 92px);
     transform: translateX(-50%);
     z-index: 60;
     max-width: calc(100% - 32px);

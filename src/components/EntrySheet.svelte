@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Ввод и правка операции вручную. Новая открывается сразу формой расхода, тип меняется переключателем сверху.
+  // Ввод и правка операции вручную. Новая открывается с типом, выбранным на кнопке «+», тип меняется переключателем сверху.
 
   import { untrack } from 'svelte';
   import { ui, type EntryState } from '../lib/ui.svelte';
@@ -23,7 +23,7 @@
 
 <Sheet title={editTxn ? 'Операция' : 'Новая операция'} onclose={() => ui.close()}>
   <div bind:this={anchor} hidden></div>
-  <TxnForm bind:this={form} txn={editTxn} onpicking={(p) => (picking = p)} />
+  <TxnForm bind:this={form} txn={editTxn} newType={entry.kind === 'new' ? entry.type : undefined} onpicking={(p) => (picking = p)} />
 
   {#snippet footer()}
     {#if !picking}

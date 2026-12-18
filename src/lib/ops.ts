@@ -4,7 +4,7 @@
 // строки ничего не меняют.
 
 import { insertLine, removeRange, replaceRange, rowLine, type Row } from './csv';
-import { ACCOUNTS_PATH, TXN_COLUMNS, table, txnPath, txnPaths, type Files } from './model';
+import { ACCOUNTS_PATH, ASSETS_PATH, TXN_COLUMNS, table, txnPath, txnPaths, type Files } from './model';
 
 interface OpBase {
   opId: string;
@@ -17,7 +17,9 @@ export type Op =
   | (OpBase & { kind: 'add'; row: Row })
   | (OpBase & { kind: 'edit'; id: string; changes: Row })
   | (OpBase & { kind: 'delete'; id: string })
-  | (OpBase & { kind: 'reorderAccounts'; order: string[] });
+  | (OpBase & { kind: 'reorderAccounts'; order: string[] })
+  // Пересчёт имущества одним коммитом: строки потери стоимости заменяются целиком, оценка записывается в assets.csv.
+  | (OpBase & { kind: 'asset'; account: string; category: string; rows: Row[]; estimate?: Row });
 
 export type ApplyResult =
   | { status: 'ok'; files: Files; changed: string[] }
@@ -105,6 +107,41 @@ export function applyOp(files: Files, op: Op): ApplyResult {
       }
       return finish(files, { ...files, [ACCOUNTS_PATH]: out });
     }
+    case 'asset': {
+      let cur = files;
+      if (op.estimate) {
+        const text = cur[ASSETS_PATH];
+        if (!text) return { status: 'conflict', reason: 'нет assets.csv' };
+        const t = table(ASSETS_PATH, text);
+        const e = op.estimate;
+        const same = t.rows.find((r) => r.values.account === e.account && r.values.event === 'estimate' && r.values.date === e.date);
+        const line = rowLine(t.header, e);
+        let out: string;
+        if (same) out = replaceRange(text, same.start, same.end, line);
+        else {
+          const last = [...t.rows].reverse().find((r) => r.values.account === e.account && r.values.date <= e.date);
+          out = insertLine(text, last ? last.end : text.length, line);
+        }
+        cur = { ...cur, [ASSETS_PATH]: out };
+      }
+      const keep = new Set(op.rows.map((r) => r.id));
+      const stale: string[] = [];
+      for (const path of txnPaths(cur)) {
+        for (const { values: v } of table(path, cur[path]).rows) {
+          if (v.account === op.account && v.type === 'expense' && v.category === op.category && !keep.has(v.id)) stale.push(v.id);
+        }
+      }
+      const step = (sub: Op) => {
+        const r = applyOp(cur, sub);
+        if (r.status === 'ok') cur = r.files;
+      };
+      const base = { opId: op.opId, createdAt: op.createdAt, message: op.message };
+      for (const id of stale) step({ ...base, kind: 'delete', id });
+      for (const row of op.rows) {
+        step(findTxn(cur, row.id) ? { ...base, kind: 'edit', id: row.id, changes: row } : { ...base, kind: 'add', row });
+      }
+      return finish(files, cur);
+    }
   }
 }
 
@@ -123,6 +160,7 @@ export function touchedIds(ops: Op[]): Set<string> {
   for (const op of ops) {
     if (op.kind === 'add') s.add(op.row.id);
     else if (op.kind === 'edit') s.add(op.id);
+    else if (op.kind === 'asset') for (const r of op.rows) s.add(r.id);
   }
   return s;
 }

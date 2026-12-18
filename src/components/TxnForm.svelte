@@ -14,7 +14,7 @@
   import Icon from './Icon.svelte';
   import TypeMark from './TypeMark.svelte';
 
-  let { txn, onpicking }: { txn?: Txn; onpicking?: (on: boolean) => void } = $props();
+  let { txn, newType, onpicking }: { txn?: Txn; newType?: 'expense' | 'income' | 'transfer'; onpicking?: (on: boolean) => void } = $props();
 
   const m = $derived(app.model);
   type FType = 'expense' | 'income' | 'transfer';
@@ -39,7 +39,7 @@
     }
     const now = new Date();
     return {
-      type: 'expense' as FType,
+      type: (newType ?? 'expense') as FType,
       amount: '',
       flip: false,
       account: null as string | null,
@@ -81,10 +81,12 @@
   function usable(a: Account, forTransfer: boolean, current: string | null) {
     if (a.id === current) return true;
     if (a.archived) return false;
-    return forTransfer || a.kind !== 'debt';
+    // Долги и имущество меняются только переводами: доходов и расходов на них не бывает.
+    return forTransfer || (a.kind !== 'debt' && a.kind !== 'asset');
   }
+  const aside = (a: Account) => Number(a.kind === 'debt' || a.kind === 'asset');
   const accountsFor = (forTransfer: boolean, current: string | null) =>
-    m.accounts.filter((a) => usable(a, forTransfer, current)).sort((a, b) => Number(a.kind === 'debt') - Number(b.kind === 'debt') || a.index - b.index);
+    m.accounts.filter((a) => usable(a, forTransfer, current)).sort((a, b) => aside(a) - aside(b) || a.index - b.index);
 
   // При смене типа: категория должна подходить по типу.
   function setType(t: FType) {
@@ -93,7 +95,7 @@
     flip = false;
     const c = category ? m.categoryById.get(category) : undefined;
     if (t === 'transfer' || (c && c.type !== t)) category = null;
-    if (t !== 'transfer' && acc?.kind === 'debt') account = null;
+    if (t !== 'transfer' && (acc?.kind === 'debt' || acc?.kind === 'asset')) account = null;
   }
 
   const catOk = $derived.by(() => {

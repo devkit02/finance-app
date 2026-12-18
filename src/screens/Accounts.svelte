@@ -2,15 +2,16 @@
   import Header from '../components/Header.svelte';
   import Icon from '../components/Icon.svelte';
   import { formatMoney, localDate } from '../lib/format';
-  import type { Account } from '../lib/model';
+  import { isMoneyAccount, type Account } from '../lib/model';
   import { rates } from '../lib/rates.svelte';
   import { router } from '../lib/router.svelte';
   import { app } from '../lib/store.svelte';
 
   const m = $derived(app.model);
   const active = $derived(m.accounts.filter((a) => !a.archived));
-  // Оплаченное наперёд — уже не мои деньги, поэтому отдельно и не входит в «Всего».
-  const regular = $derived(active.filter((a) => a.kind !== 'debt' && a.kind !== 'prepaid'));
+  // Оплаченное наперёд — уже не мои деньги, имущество — не деньги: оба отдельно и не входят в «Всего».
+  const regular = $derived(active.filter(isMoneyAccount));
+  const assets = $derived(active.filter((a) => a.kind === 'asset'));
   const debts = $derived(active.filter((a) => a.kind === 'debt'));
   const prepaid = $derived(active.filter((a) => a.kind === 'prepaid'));
   const archived = $derived(m.accounts.filter((a) => a.archived));
@@ -32,6 +33,7 @@
     investment: 'Инвестиции',
     debt: 'Долг',
     prepaid: 'Оплачено наперёд',
+    asset: 'Имущество',
   };
 
   let showArchived = $state(false);
@@ -41,7 +43,8 @@
   let orderRegular = $state<string[]>([]);
   let orderDebts = $state<string[]>([]);
   let orderPrepaid = $state<string[]>([]);
-  type ListKey = 'r' | 'd' | 'p';
+  let orderAssets = $state<string[]>([]);
+  type ListKey = 'r' | 'a' | 'd' | 'p';
   let drag = $state<{ list: ListKey; id: string; dy: number } | null>(null);
   let startY = 0;
   const ROW_H = 60;
@@ -50,13 +53,14 @@
     orderRegular = regular.map((a) => a.id);
     orderDebts = debts.map((a) => a.id);
     orderPrepaid = prepaid.map((a) => a.id);
+    orderAssets = assets.map((a) => a.id);
     editing = true;
   }
 
   function finishEdit() {
     editing = false;
-    const before = [...regular, ...debts, ...prepaid].map((a) => a.id).join(',');
-    const order = [...orderRegular, ...orderDebts, ...orderPrepaid];
+    const before = [...regular, ...assets, ...debts, ...prepaid].map((a) => a.id).join(',');
+    const order = [...orderRegular, ...orderAssets, ...orderDebts, ...orderPrepaid];
     if (order.join(',') === before) return;
     app.enqueue({
       kind: 'reorderAccounts',
@@ -75,7 +79,7 @@
 
   function move(e: PointerEvent) {
     if (!drag) return;
-    const arr = drag.list === 'r' ? orderRegular : drag.list === 'd' ? orderDebts : orderPrepaid;
+    const arr = { r: orderRegular, a: orderAssets, d: orderDebts, p: orderPrepaid }[drag.list];
     let dy = e.clientY - startY;
     let i = arr.indexOf(drag.id);
     while (dy > ROW_H / 2 && i < arr.length - 1) {
@@ -105,7 +109,7 @@
 
 {#snippet card(a: Account)}
   {@const bal = m.balances.get(a.id) ?? 0}
-  <a class="acc card" href={router.href('/ops', { account: a.id })}>
+  <a class="acc card" href={a.kind === 'asset' ? router.href('/asset', { id: a.id }) : router.href('/ops', { account: a.id })}>
     <div class="top">
       <span class="name">{a.name}</span>
       <span class="cur">{a.currency}</span>
@@ -168,6 +172,10 @@
   {:else if editing}
     <p class="hint muted">Перетащите счета за ручку справа. Сверху — те, которыми пользуетесь чаще. Порядок сохранится в accounts.csv.</p>
     {@render reorderList(orderRegular, 'r')}
+    {#if orderAssets.length}
+      <div class="section-title">Имущество</div>
+      {@render reorderList(orderAssets, 'a')}
+    {/if}
     {#if orderDebts.length}
       <div class="section-title">Долги</div>
       {@render reorderList(orderDebts, 'd')}
@@ -186,6 +194,13 @@
     <div class="grid">
       {#each regular as a (a.id)}{@render card(a)}{/each}
     </div>
+    {#if assets.length}
+      <div class="section-title">Имущество</div>
+      <div class="grid">
+        {#each assets as a (a.id)}{@render card(a)}{/each}
+      </div>
+      <p class="hint muted sub">Сколько стоит моя доля. Во «Всего» не входит, в капитал входит.</p>
+    {/if}
     {#if debts.length}
       <div class="section-title">Долги</div>
       <div class="grid">

@@ -1,16 +1,18 @@
-// Состояние интерфейса: открытая форма операции и всплывающие сообщения.
+// Состояние интерфейса: открытая форма операции, меню разделов и всплывающие сообщения.
 
 import type { Txn } from './model';
 
-export type EntryState = { kind: 'new' } | { kind: 'edit'; txn: Txn };
+export type NewType = 'expense' | 'income' | 'transfer';
+export type EntryState = { kind: 'new'; type: NewType } | { kind: 'edit'; txn: Txn };
 
 class UI {
   entry = $state<EntryState | null>(null);
   toast = $state<string | null>(null);
+  menu = $state(false);
   private timer: ReturnType<typeof setTimeout> | undefined;
 
-  openNew(): void {
-    this.entry = { kind: 'new' };
+  openNew(type: NewType = 'expense'): void {
+    this.entry = { kind: 'new', type };
   }
 
   openEdit(txn: Txn): void {

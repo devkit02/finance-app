@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import { ui } from '../lib/ui.svelte';
   import Icon from './Icon.svelte';
   import SyncButton from './SyncButton.svelte';
 
@@ -10,6 +11,8 @@
   <div class="row">
     {#if back}
       <a class="back" href={back} aria-label="Назад"><Icon name="left" size={26} /></a>
+    {:else}
+      <button class="back" onclick={() => (ui.menu = true)} aria-label="Разделы"><Icon name="menu" size={24} /></button>
     {/if}
     <h1>{title}</h1>
     <div class="actions">

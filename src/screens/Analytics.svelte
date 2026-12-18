@@ -3,7 +3,6 @@
   import Donut from '../components/Donut.svelte';
   import Header from '../components/Header.svelte';
   import Icon from '../components/Icon.svelte';
-  import LineChart from '../components/LineChart.svelte';
   import ScopeSheet from '../components/ScopeSheet.svelte';
   import {
     averageBefore,
@@ -11,7 +10,6 @@
     dayDiff,
     monthsBetween,
     monthSeries,
-    netWorthSeries,
     rangeLabel,
     shiftRange,
     tagSums,
@@ -21,7 +19,7 @@
   } from '../lib/analytics';
   import { colors } from '../lib/colors.svelte';
   import { monthRange } from '../lib/filter';
-  import { formatDateShort, formatMoney, formatMonthShort, localDate, shiftMonth } from '../lib/format';
+  import { formatDateShort, formatMoney, formatMonthShort, localDate } from '../lib/format';
   import { categoryLabel, type Txn } from '../lib/model';
   import { rates } from '../lib/rates.svelte';
   import { router } from '../lib/router.svelte';
@@ -124,17 +122,6 @@
 
   const tags = $derived(tagSums(m, periodTxns, val));
   const top = $derived(topExpenses(periodTxns, val, 5));
-
-  // Капитал: по месяцам периода, если их хотя бы три, иначе за всё время.
-  const worth = $derived.by(() => {
-    if (!rates.data || !m.txns.length) return [];
-    const start = monthsBetween(loMonth, hiMonth) >= 2 ? loMonth : firstDate.slice(0, 7);
-    const end = monthsBetween(loMonth, hiMonth) >= 2 ? hiMonth : thisMonth;
-    const list: string[] = [];
-    for (let k = start; k <= end; k = shiftMonth(k, 1)) list.push(k);
-    const off = new Set(excl.accounts);
-    return netWorthSeries(m, (c, from, date) => rates.convert(c, from, cur, date), list, (id) => !off.has(id));
-  });
 
   const label = $derived(rangeLabel(scope.from, scope.to));
   const isAll = $derived(!scope.from && !scope.to);
@@ -332,16 +319,6 @@
       </div>
     {/if}
 
-    {#if worth.length > 1}
-      <div class="section-title">Капитал</div>
-      <div class="card block">
-        <LineChart points={worth} currency={cur} />
-        <p class="sub muted">
-          Сумма счетов{excl.accounts.length ? ' из выбранных' : ''}, включая долги мне и вложенное в брокера, по курсу НБУ на середину месяца. Оплаченное
-          наперёд не входит.
-        </p>
-      </div>
-    {/if}
   {/if}
 </div>
 

@@ -22,7 +22,6 @@
   --shadow-lg: 0 10px 40px rgba(17, 17, 22, 0.18);
   --radius: 18px;
   --radius-sm: 12px;
-  --nav-h: 64px;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
 
