@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { categoryIconSvg } from '../lib/categoryIcons';
   import { colors } from '../lib/colors.svelte';
   import { formatMoney } from '../lib/format';
   import { topCategory, type Model, type Txn } from '../lib/model';
@@ -38,11 +39,30 @@
     isTransfer && !account ? 'muted' : shown.v > 0 && t.type !== 'opening' ? 'pos' : '',
   );
   const color = $derived(colors.of(top?.id));
+  // Иконка категории, а если у неё нет — родительской. Без иконки — первая буква родительской категории.
+  const icon = $derived.by(() => {
+    for (let c = cat; c; c = c.parentId ? m.categoryById.get(c.parentId) : undefined) {
+      const svg = c.icon ? categoryIconSvg(c.icon) : '';
+      if (svg) return svg;
+    }
+    return '';
+  });
 </script>
 
 <button class="row" {onclick}>
   <span class="avatar" style:--c={isTransfer || t.type === 'opening' ? 'var(--text-3)' : color}>
-    {#if isTransfer}<Icon name="swap" size={18} />{:else if t.type === 'opening'}<Icon name="star" size={18} />{:else}{(top?.name ?? '?')[0]}{/if}
+    {#if isTransfer}<Icon name="swap" size={18} />{:else if t.type === 'opening'}<Icon name="star" size={18} />{:else if icon}<svg
+        class="cicon"
+        viewBox="0 0 24 24"
+        width="20"
+        height="20"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.9"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true">{@html icon}</svg
+      >{:else}{(top?.name ?? '?')[0]}{/if}
   </span>
   <span class="main">
     <span class="title">{title}</span>

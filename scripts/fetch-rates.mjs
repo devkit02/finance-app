@@ -3,7 +3,7 @@
 // У API НБУ нет CORS, поэтому браузер не может спросить его сам.
 import { writeFileSync } from 'node:fs';
 
-const START = '2023-01-01';
+const START = '2021-01-01';
 const CODES = ['EUR', 'USD'];
 
 const ymd = (d) => d.toISOString().slice(0, 10);

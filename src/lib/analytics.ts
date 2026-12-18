@@ -162,34 +162,6 @@ export function averageBefore(m: Model, val: Val, month: string, n: number, filt
   return series.reduce((s, p) => s + p.expense, 0) / series.length;
 }
 
-export interface TagSum {
-  id: string;
-  name: string;
-  amount: number;
-  from: string;
-  to: string;
-  count: number;
-}
-
-/** Траты по тегам (поездкам) за выбранные операции. */
-export function tagSums(m: Model, txns: Txn[], val: Val): TagSum[] {
-  const map = new Map<string, TagSum>();
-  for (const t of txns) {
-    if (!t.tags.length || (t.type !== 'expense' && t.type !== 'income')) continue;
-    const v = val(t);
-    if (v == null) continue;
-    for (const id of t.tags) {
-      let s = map.get(id);
-      if (!s) map.set(id, (s = { id, name: m.tagById.get(id)?.name ?? id, amount: 0, from: t.date, to: t.date, count: 0 }));
-      s.amount += t.type === 'expense' ? -v : v;
-      s.count++;
-      if (t.date < s.from) s.from = t.date;
-      if (t.date > s.to) s.to = t.date;
-    }
-  }
-  return [...map.values()].sort((a, b) => (a.to < b.to ? 1 : -1));
-}
-
 /** Капитал по месяцам: сумма балансов на конец месяца по курсу того дня.
  *  Оплаченное наперёд не входит: эти деньги уже потрачены. Долги мне, вложения и имущество входят.
  *  Архивный счёт забыт после последней операции по нему: остаток, который на нём остался, не считается. */

@@ -1,5 +1,4 @@
 <script lang="ts">
-  import Columns from '../components/Columns.svelte';
   import Donut from '../components/Donut.svelte';
   import Header from '../components/Header.svelte';
   import Icon from '../components/Icon.svelte';
@@ -8,17 +7,13 @@
     averageBefore,
     categoryTree,
     dayDiff,
-    monthsBetween,
-    monthSeries,
     rangeLabel,
     shiftRange,
-    tagSums,
     totals,
     wholeMonths,
   } from '../lib/analytics';
   import { colors } from '../lib/colors.svelte';
-  import { monthRange } from '../lib/filter';
-  import { formatDateShort, formatMoney, formatMonthShort, localDate } from '../lib/format';
+  import { formatDateShort, formatMoney, localDate } from '../lib/format';
   import { categoryLabel, type Txn } from '../lib/model';
   import { rates } from '../lib/rates.svelte';
   import { router } from '../lib/router.svelte';
@@ -66,46 +61,10 @@
   const flowTotal = $derived(tree.reduce((s, n) => s + Math.max(0, n.amount), 0));
   const maxNode = $derived(Math.max(1, ...tree.map((n) => n.amount)));
 
-  const catFilter = $derived.by(() => {
-    const s = selected;
-    if (!s || s === '__other') return counted;
-    return (t: Txn) => counted(t) && (t.category === s || t.category.startsWith(s + '.'));
-  });
-  const selectedName = $derived(selected && selected !== '__other' ? (m.categoryById.get(selected)?.name ?? null) : null);
-
   // Длина периода до сегодняшнего дня: для средних в день и в месяц.
   const days = $derived(Math.max(1, dayDiff(lo, hi) + 1));
   const months = $derived(days / 30.4375);
   const oneMonth = $derived(wholeMonths(scope.from, scope.to) === 1 ? scope.from.slice(0, 7) : null);
-
-  // Столбики: месяцы периода; короткий период — на фоне 12 месяцев; больше трёх лет — по годам.
-  const loMonth = $derived(lo.slice(0, 7));
-  const hiMonth = $derived(hi.slice(0, 7));
-  const byYears = $derived(monthsBetween(loMonth, hiMonth) + 1 > 36);
-  const trend = $derived.by(() => {
-    const pick = (p: { expense: number; income: number }) => (flow === 'expense' ? p.expense : p.income);
-    if (byYears) {
-      const out: { key: string; label: string; value: number }[] = [];
-      for (let y = Number(lo.slice(0, 4)); y <= Number(hi.slice(0, 4)); y++) {
-        const s = monthSeries(m, val, `${y}-12`, 12, catFilter);
-        out.push({ key: String(y), label: String(y), value: s.reduce((a, p) => a + pick(p), 0) });
-      }
-      return out;
-    }
-    const n = Math.max(monthsBetween(loMonth, hiMonth) + 1, 12);
-    return monthSeries(m, val, hiMonth, n, catFilter).map((p) => ({ key: p.month, label: formatMonthShort(p.month), value: pick(p) }));
-  });
-  const inRange = (key: string) =>
-    key.length === 4 ? key >= lo.slice(0, 4) && key <= hi.slice(0, 4) : key >= loMonth && key <= hiMonth;
-
-  // Среднее по столбикам периода без неполного текущего месяца (или года) и без месяцев до первой записи.
-  const average = $derived.by(() => {
-    const firstKey = byYears ? firstDate.slice(0, 4) : firstDate.slice(0, 7);
-    const nowKey = byYears ? today.slice(0, 4) : thisMonth;
-    let pool = trend.filter((t) => inRange(t.key) && t.key >= firstKey && t.key !== nowKey);
-    if (!byYears && pool.length < 2) pool = trend.filter((t) => t.key < (oneMonth ?? hiMonth) && t.key >= firstKey).slice(-6);
-    return pool.length ? pool.reduce((a, t) => a + t.value, 0) / pool.length : null;
-  });
 
   // Один месяц сравнивается со средним за 6 месяцев до него, текущий — на тот же день месяца.
   const expenseAvg = $derived(oneMonth ? averageBefore(m, val, oneMonth, 6, counted) : null);
@@ -117,8 +76,6 @@
   const delta = $derived(expenseAvg ? (tot.expense - expenseAvg * monthShare) / (expenseAvg * monthShare) : null);
   const perDay = $derived(tot.expense / days);
   const perMonth = $derived(months >= 1.5 ? tot.expense / months : null);
-
-  const tags = $derived(tagSums(m, periodTxns, val));
 
   const label = $derived(rangeLabel(scope.from, scope.to));
   const isAll = $derived(!scope.from && !scope.to);
@@ -143,11 +100,6 @@
   function ops(params: Record<string, string | undefined>) {
     const accounts = excl.accounts.length ? m.accounts.filter((a) => !excl.accounts.includes(a.id)).map((a) => a.id).join(',') : undefined;
     router.go('/ops', { ...params, from: scope.from || undefined, to: scope.to || undefined, account: accounts });
-  }
-
-  function selectBar(key: string) {
-    if (key.length === 4) apply({ ...scope.value, from: `${key}-01-01`, to: `${key}-12-31` });
-    else apply({ ...scope.value, ...monthRange(key) });
   }
 
   const scopeChips = $derived.by(() => {
@@ -277,28 +229,6 @@
       </div>
     {:else}
       <p class="muted center">За этот период {flow === 'expense' ? 'расходов' : 'доходов'} нет.</p>
-    {/if}
-
-    <div class="section-title">
-      {flow === 'expense' ? 'Расходы' : 'Доходы'} по {byYears ? 'годам' : 'месяцам'}{selectedName ? ` · ${selectedName}` : ''}
-    </div>
-    <div class="card block">
-      <Columns items={trend} currency={cur} selected={inRange} {average} onselect={selectBar} />
-    </div>
-
-    {#if tags.length}
-      <div class="section-title">Поездки и события</div>
-      <div class="card list">
-        {#each tags as g (g.id)}
-          <button class="li" onclick={() => router.go('/ops', { tag: g.id })}>
-            <span class="lmain">
-              <span class="ltitle">{g.name}</span>
-              <span class="lsub muted">{formatDateShort(g.from)}{g.from !== g.to ? ' – ' + formatDateShort(g.to) : ''} · {g.count} оп.</span>
-            </span>
-            <span class="num lval">{money(g.amount)}</span>
-          </button>
-        {/each}
-      </div>
     {/if}
 
   {/if}
@@ -498,40 +428,6 @@
     display: block;
     height: 100%;
     border-radius: 3px;
-  }
-  .list {
-    overflow: hidden;
-  }
-  .li {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    width: 100%;
-    padding: 12px 16px;
-    text-align: left;
-    border-bottom: 1px solid var(--line);
-  }
-  .li:last-child {
-    border-bottom: none;
-  }
-  .lmain {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-  }
-  .ltitle {
-    font-weight: 550;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .lsub {
-    font-size: 13px;
-  }
-  .lval {
-    font-weight: 650;
-    white-space: nowrap;
   }
   .center {
     text-align: center;

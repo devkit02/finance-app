@@ -57,6 +57,8 @@ export interface Category {
   type: 'expense' | 'income';
   archived: boolean;
   rule: string;
+  /** Имя иконки из колонки icon, пусто — без иконки. */
+  icon: string;
   parentId: string | null;
   children: string[];
   index: number;
@@ -158,6 +160,7 @@ export function buildModel(files: Files, pendingIds: Set<string>, today: string)
         type: r.type === 'income' ? 'income' : 'expense',
         archived: r.status === 'archived',
         rule: r.rule,
+        icon: r.icon ?? '',
         parentId: dot > 0 ? r.id.slice(0, dot) : null,
         children: [],
         index,
