@@ -57,12 +57,14 @@ export interface MoneyOptions {
 }
 
 export function formatMoney(c: number, currency: string, o: MoneyOptions = {}): string {
-  const a = Math.abs(c);
   const mode = o.cents ?? 'always';
-  let s: string;
-  if (mode === 'never' || (mode === 'auto' && a % 100 === 0)) s = groupInt(Math.round(a / 100));
-  else s = groupInt(Math.floor(a / 100)) + '.' + String(a % 100).padStart(2, '0');
-  const sign = c < 0 ? '−' : o.plus && c > 0 ? '+' : '';
+  // Средние и прогнозы бывают в дробных копейках: сначала округляем до того, что будет видно.
+  let a = Math.round(Math.abs(c));
+  const whole = mode === 'never' || (mode === 'auto' && a % 100 === 0);
+  if (whole) a = Math.round(a / 100) * 100;
+  const s = whole ? groupInt(a / 100) : groupInt(Math.floor(a / 100)) + '.' + String(a % 100).padStart(2, '0');
+  // Сумма, которая округлилась до нуля, — без знака: «0 €», а не «−0 €».
+  const sign = a === 0 ? '' : c < 0 ? '−' : o.plus && c > 0 ? '+' : '';
   return sign + s + (o.symbol === false ? '' : ' ' + currencySymbol(currency));
 }
 
