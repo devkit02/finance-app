@@ -48,6 +48,8 @@ export function isHolding(a: Account): boolean {
   return a.kind === 'investment' || a.kind === 'asset';
 }
 export type TxnType = 'expense' | 'income' | 'transfer' | 'opening';
+/** Расход, доход или перевод: то, что вводят руками. Начальный остаток ставится вместе с новым счётом. */
+export type FlowType = Exclude<TxnType, 'opening'>;
 
 export interface Account {
   id: string;

@@ -1,8 +1,9 @@
 <script lang="ts">
   // Знак типа операции: красный минус — расход, зелёный плюс — доход, стрелки — перевод.
+  import type { FlowType } from '../lib/model';
   import Icon from './Icon.svelte';
 
-  let { type, size = 22, muted = false }: { type: 'expense' | 'income' | 'transfer'; size?: number; muted?: boolean } = $props();
+  let { type, size = 22, muted = false }: { type: FlowType; size?: number; muted?: boolean } = $props();
 
   const icon = $derived(type === 'expense' ? 'minus' : type === 'income' ? 'plus' : 'swap');
 </script>

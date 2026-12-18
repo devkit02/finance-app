@@ -3,9 +3,8 @@
 // Несколько значений одного поля пишутся через запятую и складываются по «или», разные поля — по «и».
 
 import { addDays, currencySymbol, formatDateShort, formatMonth, localDate, parseUserAmount, shiftMonth } from './format';
-import { categoryLabel, type Model, type Txn } from './model';
+import { categoryLabel, type FlowType, type Model, type Txn } from './model';
 
-export type FlowType = 'expense' | 'income' | 'transfer';
 export const FLOW_TYPES: FlowType[] = ['expense', 'income', 'transfer'];
 
 export interface Filter {

@@ -2,14 +2,15 @@
   // Кнопка «+» справа внизу. Нажатие раскрывает над ней выбор: снизу вверх расход, доход, перевод.
   // На экране счетов она сразу открывает создание счёта.
 
+  import type { FlowType } from '../lib/model';
   import { router } from '../lib/router.svelte';
   import { app } from '../lib/store.svelte';
-  import { ui, type NewType } from '../lib/ui.svelte';
+  import { ui } from '../lib/ui.svelte';
   import Icon from './Icon.svelte';
   import TypeMark from './TypeMark.svelte';
 
   let open = $state(false);
-  const options: { type: NewType; label: string }[] = [
+  const options: { type: FlowType; label: string }[] = [
     { type: 'transfer', label: 'Перевод' },
     { type: 'income', label: 'Доход' },
     { type: 'expense', label: 'Расход' },
@@ -27,7 +28,7 @@
     else open = !open;
   }
 
-  function pick(t: NewType) {
+  function pick(t: FlowType) {
     open = false;
     ui.openNew(t);
   }

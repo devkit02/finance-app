@@ -7,7 +7,7 @@
   import type { Row } from '../lib/csv';
   import { describeRow } from '../lib/describe';
   import { centsToInput, centsToStr, currencySymbol, formatDateShort, formatMoney, formatMonth, localDate, localTime, parseUserAmount, shiftMonth } from '../lib/format';
-  import { categoryLabel, isLeaf, isPayroll, newTxnId, payrollMonth, refundedByCurrency, topCategory, type Account, type Txn } from '../lib/model';
+  import { categoryLabel, isLeaf, isPayroll, newTxnId, payrollMonth, refundedByCurrency, topCategory, type Account, type FlowType, type Txn } from '../lib/model';
   import { app } from '../lib/store.svelte';
   import { ui } from '../lib/ui.svelte';
   import { untrack } from 'svelte';
@@ -20,16 +20,15 @@
     newType,
     refundFor,
     onpicking,
-  }: { txn?: Txn; newType?: 'expense' | 'income' | 'transfer'; refundFor?: Txn; onpicking?: (on: boolean) => void } = $props();
+  }: { txn?: Txn; newType?: FlowType; refundFor?: Txn; onpicking?: (on: boolean) => void } = $props();
 
   const m = $derived(app.model);
-  type FType = 'expense' | 'income' | 'transfer';
 
   // Начальные значения берутся один раз при открытии формы.
   const init = untrack(() => {
     if (txn) {
       return {
-        type: (txn.type === 'opening' ? 'expense' : txn.type) as FType,
+        type: (txn.type === 'opening' ? 'expense' : txn.type) as FlowType,
         amount: centsToInput(txn.amount),
         flip: txn.type === 'expense' ? txn.amount > 0 : txn.type === 'income' ? txn.amount < 0 : false,
         account: txn.account as string | null,
@@ -51,7 +50,7 @@
       const cur = m.accountById.get(refundFor.account)?.currency ?? '';
       const left = -refundFor.amount - (refundedByCurrency(m, refundFor).get(cur) ?? 0);
       return {
-        type: 'expense' as FType,
+        type: 'expense' as FlowType,
         amount: left > 0 ? centsToInput(left) : '',
         flip: true,
         account: refundFor.account as string | null,
@@ -68,7 +67,7 @@
       };
     }
     return {
-      type: (newType ?? 'expense') as FType,
+      type: (newType ?? 'expense') as FlowType,
       amount: '',
       flip: false,
       account: null as string | null,
@@ -85,7 +84,7 @@
     };
   });
 
-  let type = $state<FType>(init.type);
+  let type = $state<FlowType>(init.type);
   let amountStr = $state(init.amount);
   let flip = $state(init.flip);
   let account = $state<string | null>(init.account);
@@ -145,7 +144,7 @@
     m.accounts.filter((a) => usable(a, forTransfer, current)).sort((a, b) => aside(a) - aside(b) || a.index - b.index);
 
   // При смене типа: категория должна подходить по типу.
-  function setType(t: FType) {
+  function setType(t: FlowType) {
     if (t === type) return;
     type = t;
     flip = false;
@@ -251,7 +250,7 @@
   }
 
   const visibleTags = $derived(m.tags.filter((t) => !t.archived || tags.includes(t.id)));
-  const TYPES: [FType, string][] = [
+  const TYPES: [FlowType, string][] = [
     ['expense', 'Расход'],
     ['income', 'Доход'],
     ['transfer', 'Перевод'],

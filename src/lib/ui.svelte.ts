@@ -1,9 +1,8 @@
 // Состояние интерфейса: открытая форма операции, меню разделов и всплывающие сообщения.
 
-import type { Txn } from './model';
+import type { FlowType, Txn } from './model';
 
-export type NewType = 'expense' | 'income' | 'transfer';
-export type EntryState = { kind: 'new'; type: NewType } | { kind: 'edit'; txn: Txn } | { kind: 'refund'; purchase: Txn };
+export type EntryState = { kind: 'new'; type: FlowType } | { kind: 'edit'; txn: Txn } | { kind: 'refund'; purchase: Txn };
 
 class UI {
   entry = $state<EntryState | null>(null);
@@ -12,7 +11,7 @@ class UI {
   newAccount = $state(false);
   private timer: ReturnType<typeof setTimeout> | undefined;
 
-  openNew(type: NewType = 'expense'): void {
+  openNew(type: FlowType = 'expense'): void {
     this.entry = { kind: 'new', type };
   }
 
