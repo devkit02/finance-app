@@ -3,10 +3,11 @@
   // Архивные счета забыты: их остаток не считается.
 
   import Header from '../components/Header.svelte';
+  import FlowChart from '../components/FlowChart.svelte';
   import LineChart from '../components/LineChart.svelte';
-  import { netWorthSeries } from '../lib/analytics';
+  import { monthSeries, netWorthSeries } from '../lib/analytics';
   import { formatMoney, localDate, shiftMonth } from '../lib/format';
-  import { isHolding, isMoneyAccount, type Account } from '../lib/model';
+  import { isHolding, isMoneyAccount, type Account, type Txn } from '../lib/model';
   import { rates } from '../lib/rates.svelte';
   import { router } from '../lib/router.svelte';
   import { app } from '../lib/store.svelte';
@@ -37,6 +38,12 @@
     const list: string[] = [];
     for (let k = m.txns[0].date.slice(0, 7); k <= thisMonth; k = shiftMonth(k, 1)) list.push(k);
     return netWorthSeries(m, (c, from, date) => rates.convert(c, from, cur, date), list);
+  });
+  // Доходы и расходы по месяцам, все счета и категории: разница между ними — сколько прибавилось к капиталу.
+  const flows = $derived.by(() => {
+    if (!rates.data || series.length < 2) return [];
+    const val = (t: Txn) => rates.convert(t.amount, m.accountById.get(t.account)?.currency ?? cur, cur, t.date);
+    return monthSeries(m, val, thisMonth, series.length, (t) => !t.future);
   });
 </script>
 
@@ -74,6 +81,9 @@
     {#if series.length > 1}
       <div class="card block">
         <LineChart points={series} currency={cur} />
+      </div>
+      <div class="card block flows">
+        <FlowChart points={flows} currency={cur} />
       </div>
     {/if}
   {/if}
@@ -113,6 +123,9 @@
   }
   .block {
     padding: 14px 14px 12px;
+  }
+  .flows {
+    margin-top: 12px;
   }
   .empty {
     padding: 24px;

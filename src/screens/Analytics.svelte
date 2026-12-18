@@ -13,7 +13,6 @@
     rangeLabel,
     shiftRange,
     tagSums,
-    topExpenses,
     totals,
     wholeMonths,
   } from '../lib/analytics';
@@ -25,7 +24,6 @@
   import { router } from '../lib/router.svelte';
   import { activeExclusions, scope, scopeMatcher, type ScopeValue } from '../lib/scope.svelte';
   import { app } from '../lib/store.svelte';
-  import { ui } from '../lib/ui.svelte';
 
   const m = $derived(app.model);
   const cur = $derived(app.settings.currency);
@@ -121,7 +119,6 @@
   const perMonth = $derived(months >= 1.5 ? tot.expense / months : null);
 
   const tags = $derived(tagSums(m, periodTxns, val));
-  const top = $derived(topExpenses(periodTxns, val, 5));
 
   const label = $derived(rangeLabel(scope.from, scope.to));
   const isAll = $derived(!scope.from && !scope.to);
@@ -288,21 +285,6 @@
     <div class="card block">
       <Columns items={trend} currency={cur} selected={inRange} {average} onselect={selectBar} />
     </div>
-
-    {#if flow === 'expense' && top.length}
-      <div class="section-title">Самые крупные траты</div>
-      <div class="card list">
-        {#each top as { t, v } (t.id)}
-          <button class="li" onclick={() => ui.openEdit(t)}>
-            <span class="lmain">
-              <span class="ltitle">{t.note || m.categoryById.get(t.category)?.name}</span>
-              <span class="lsub muted">{m.categoryById.get(t.category)?.name} · {formatDateShort(t.date)}</span>
-            </span>
-            <span class="num lval">{money(v)}</span>
-          </button>
-        {/each}
-      </div>
-    {/if}
 
     {#if tags.length}
       <div class="section-title">Поездки и события</div>

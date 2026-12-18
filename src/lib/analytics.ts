@@ -190,16 +190,6 @@ export function tagSums(m: Model, txns: Txn[], val: Val): TagSum[] {
   return [...map.values()].sort((a, b) => (a.to < b.to ? 1 : -1));
 }
 
-/** Самые крупные траты периода. */
-export function topExpenses(txns: Txn[], val: Val, n: number): { t: Txn; v: number }[] {
-  return txns
-    .filter((t) => t.type === 'expense')
-    .map((t) => ({ t, v: -(val(t) ?? 0) }))
-    .filter((x) => x.v > 0)
-    .sort((a, b) => b.v - a.v)
-    .slice(0, n);
-}
-
 /** Капитал по месяцам: сумма балансов на конец месяца по курсу того дня.
  *  Оплаченное наперёд не входит: эти деньги уже потрачены. Долги мне, вложения и имущество входят.
  *  Архивный счёт забыт после последней операции по нему: остаток, который на нём остался, не считается. */
