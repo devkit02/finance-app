@@ -18,6 +18,7 @@
     project,
     readProjection,
     type ProjItem,
+    type Rates,
   } from '../lib/projection';
   import { rates } from '../lib/rates.svelte';
   import { app } from '../lib/store.svelte';
@@ -31,6 +32,25 @@
   // Статьи прогноза считаются по курсу дня сборки: тогда прогноз не меняется от того, когда его открыли.
   const conv = (cents: number, from: string) => (p ? (rates.convert(cents, from, cur, p.built) ?? 0) : 0);
   const tracks = $derived(assetTracks(m));
+
+  // Рост доходов и инфляция расходов, % в год: по умолчанию из файла, на экране можно поменять (хранится на устройстве).
+  const fileRate = (kind: 'income' | 'expense') => {
+    const g = p?.items.find((i) => i.kind === kind)?.growth ?? 0;
+    return Math.round(g * 1000) / 10;
+  };
+  const growthPct = $derived(app.settings.forecastGrowth ?? fileRate('income'));
+  const inflationPct = $derived(app.settings.forecastInflation ?? fileRate('expense'));
+  const rateSet = $derived<Rates>({ income: growthPct / 100, expense: inflationPct / 100 });
+  const STEP = 0.5;
+  function bump(key: 'forecastGrowth' | 'forecastInflation', current: number, dir: 1 | -1) {
+    const v = Math.round((current + dir * STEP) * 10) / 10;
+    app.saveSettings({ [key]: Math.max(-20, Math.min(50, v)) });
+  }
+  const changed = $derived(
+    (app.settings.forecastGrowth != null && app.settings.forecastGrowth !== fileRate('income')) ||
+      (app.settings.forecastInflation != null && app.settings.forecastInflation !== fileRate('expense')),
+  );
+  const pctText = (v: number) => `${v.toLocaleString('ru')}%`;
 
   // Факт: капитал на конец каждого месяца с первой записи.
   const actual = $derived.by(() => {
@@ -48,7 +68,7 @@
     if (!p || !rates.data) return [];
     const s = actual.find((a) => a.month === start);
     if (!s) return [];
-    return project(p, tracks, conv, start, s.value, `${endYear}-12`);
+    return project(p, tracks, conv, start, s.value, `${endYear}-12`, rateSet);
   });
   const at = (month: string) => points.find((x) => x.month === month);
 
@@ -187,6 +207,31 @@
       </span>
     </div>
 
+    <div class="card knobs">
+      <div class="knob">
+        <span>Рост зарплаты</span>
+        <span class="step">
+          <button onclick={() => bump('forecastGrowth', growthPct, -1)} aria-label="Меньше"><Icon name="minus" size={18} /></button>
+          <span class="num val">{pctText(growthPct)}</span>
+          <button onclick={() => bump('forecastGrowth', growthPct, 1)} aria-label="Больше"><Icon name="plus" size={18} /></button>
+        </span>
+      </div>
+      <div class="knob">
+        <span>Инфляция расходов</span>
+        <span class="step">
+          <button onclick={() => bump('forecastInflation', inflationPct, -1)} aria-label="Меньше"><Icon name="minus" size={18} /></button>
+          <span class="num val">{pctText(inflationPct)}</span>
+          <button onclick={() => bump('forecastInflation', inflationPct, 1)} aria-label="Больше"><Icon name="plus" size={18} /></button>
+        </span>
+      </div>
+      <p class="sub muted">
+        В год, в евро.{#if changed}
+          <button class="link" onclick={() => app.saveSettings({ forecastGrowth: null, forecastInflation: null })}>
+            Вернуть как в прогнозе: {pctText(fileRate('income'))} и {pctText(fileRate('expense'))}
+          </button>{/if}
+      </p>
+    </div>
+
     {#if chart}
       <div class="card block">
         <ProjectionChart months={chart.months} actual={chart.actual} plan={chart.plan} flat={chart.flat} currency={cur} />
@@ -210,7 +255,7 @@
           <span class="num" class:pos={month.save - month.declineSum > 0}>{money(month.save - month.declineSum, { plus: true })}</span>
         </div>
       {/if}
-      <p class="sub muted">Редкие платежи — в среднем за месяц. Зарплата и цены — в первый год прогноза.</p>
+      <p class="sub muted">Редкие платежи — в среднем за месяц. Зарплата и цены — в первый год прогноза, дальше растут на проценты выше.</p>
     </div>
 
     <div class="card list">
@@ -310,6 +355,42 @@
   .block {
     padding: 14px 14px 12px;
     margin-bottom: 12px;
+  }
+  .knobs {
+    padding: 6px 0 10px;
+    margin-bottom: 12px;
+  }
+  .knob {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 6px 12px 6px 16px;
+  }
+  .step {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .step button {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    display: grid;
+    place-items: center;
+    background: var(--surface-2);
+    color: var(--text);
+  }
+  .val {
+    min-width: 52px;
+    text-align: center;
+    font-weight: 650;
+  }
+  .link {
+    color: var(--accent);
+    font-size: inherit;
+    padding: 0;
+    margin-left: 4px;
   }
   .list {
     padding: 6px 0 10px;

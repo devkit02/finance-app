@@ -14,13 +14,22 @@ export interface Settings {
   branch: string;
   /** Валюта, в которую аналитика пересчитывает суммы. */
   currency: string;
+  /** Прогноз: рост доходов и инфляция расходов, % в год. null — как в projection.csv. */
+  forecastGrowth?: number | null;
+  forecastInflation?: number | null;
 }
 
 export interface Snapshot {
   commit: string;
   tree: string;
   files: Record<string, { sha: string; text: string }>;
+  /** Какой набор файлов читало приложение, когда скачивало копию (DATA_FILES). */
+  dataFiles?: number;
 }
+
+/** Увеличивается, когда приложение начинает читать новые файлы данных (isDataPath): тогда копия скачивается
+ *  заново, даже если коммит тот же, иначе новый файл не появится до следующего изменения в репозитории. */
+const DATA_FILES = 2;
 
 export interface SyncError {
   kind: 'auth' | 'offline' | 'other';
@@ -148,7 +157,7 @@ class AppState {
       do {
         this.again = false;
         const head = await gh.getHead(this.conf);
-        if (head !== this.snapshot?.commit) await this.pull(head);
+        if (head !== this.snapshot?.commit || this.snapshot?.dataFiles !== DATA_FILES) await this.pull(head);
         while (this.outbox.length) await this.pushOne(this.outbox[0]);
       } while (this.again);
       this.error = null;
@@ -173,7 +182,7 @@ class AppState {
         files[e.path] = old[e.path]?.sha === e.sha ? old[e.path] : { sha: e.sha, text: await gh.getBlobText(conf, e.sha) };
       }),
     );
-    this.snapshot = { commit: head, tree, files };
+    this.snapshot = { commit: head, tree, files, dataFiles: DATA_FILES };
     await idbSet('snapshot', this.snapshot);
   }
 
@@ -202,7 +211,7 @@ class AppState {
       }
       const files = { ...snap.files };
       for (const f of changed) files[f.path] = { sha: await gh.blobSha(f.content), text: f.content };
-      this.snapshot = { commit, tree, files };
+      this.snapshot = { commit, tree, files, dataFiles: snap.dataFiles };
       await idbSet('snapshot', this.snapshot);
       await this.discard(op.opId);
       return;

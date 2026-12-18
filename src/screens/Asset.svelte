@@ -40,29 +40,16 @@
   const facts = $derived.by(() => {
     if (!plan || !curve) return null;
     const past = want.filter((d) => d.date <= today);
-    // Снижение рыночной стоимости моей доли — потеря при покупке и ступеньки первого числа.
-    const market = past.filter((d) => d.kind === 'drop' || d.kind === 'month').reduce((s, d) => s + d.amount, 0);
-    // Разница между заплаченным и рыночной стоимостью доли при покупке и при смене доли.
+    // Снижение стоимости моей доли: потеря при покупке, ступеньки первого числа и разница между вложенным
+    // и долей в цене покупки — вложил больше, значит и потерял больше.
+    const market = past.filter((d) => d.kind === 'drop' || d.kind === 'month' || d.kind === 'buy').reduce((s, d) => s + d.amount, 0);
+    // Выгода или потеря при смене доли: разница между заплаченным и рыночной стоимостью доли.
     const extras = past
-      .filter((d) => d.kind === 'buy' || d.kind === 'share')
+      .filter((d) => d.kind === 'share')
       .map((d) => {
-        const key = d.date + d.time;
-        if (d.kind === 'buy') {
-          // Вложено не ровно столько, сколько стоит доля в цене покупки: так и записано, без оценки «переплата».
-          const s = plan.shares.find((e) => e.date <= plan.buyDate)?.share ?? 1;
-          const part = Math.round(s * plan.price);
-          const whose = s === 0.5 ? 'половины' : 'своей доли';
-          return {
-            key,
-            label: (d.amount < 0 ? 'Вложил больше ' : 'Вложил меньше ') + whose + ' цены',
-            buy: true,
-            detail: `Цена целиком ${money(plan.price)}, ${s === 0.5 ? 'половина' : 'моя доля'} — ${money(part)}, вложено ${money(part - d.amount)}`,
-            amount: d.amount,
-          };
-        }
         const k = plan.shares.findIndex((e) => e.date === d.date);
         const when = k > 0 && plan.shares[k].share < plan.shares[k - 1].share ? 'продаже доли' : 'выкупе доли';
-        return { key, label: (d.amount > 0 ? 'Выгода при ' : 'Потеря при ') + when, buy: false, detail: '', amount: d.amount };
+        return { key: d.date + d.time, label: (d.amount > 0 ? 'Выгода при ' : 'Потеря при ') + when, amount: d.amount };
       });
     const all = [market, ...extras.map((e) => e.amount)];
     const loss = -all.filter((a) => a < 0).reduce((s, a) => s + a, 0);
@@ -160,13 +147,12 @@
           </div>
         {/if}
         <div class="rows">
-          <div class="r"><span><i class="sw lossw"></i>Снижение рыночной стоимости моей доли</span><span class="num">{money(facts.market, { plus: true })}</span></div>
+          <div class="r"><span><i class="sw lossw"></i>Снижение стоимости моей доли</span><span class="num">{money(facts.market, { plus: true })}</span></div>
           {#each facts.extras as e (e.key)}
             <div class="r">
-              <span><i class="sw" class:gainw={!e.buy && e.amount > 0} class:lossw={!e.buy && e.amount < 0} class:plainw={e.buy}></i>{e.label}</span>
+              <span><i class="sw" class:gainw={e.amount > 0} class:lossw={e.amount < 0}></i>{e.label}</span>
               <span class="num">{money(e.amount, { plus: true })}</span>
             </div>
-            {#if e.detail}<p class="detail muted">{e.detail}</p>{/if}
           {/each}
         </div>
         {#if facts.gain && facts.loss}
@@ -267,13 +253,6 @@
     gap: 6px;
     margin-top: 6px;
     font-size: 14px;
-  }
-  .plainw {
-    background: var(--text-3);
-  }
-  .detail {
-    margin: -3px 0 0 17px;
-    font-size: 12.5px;
   }
   .r {
     display: flex;

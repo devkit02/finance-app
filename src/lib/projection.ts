@@ -72,8 +72,20 @@ export function isDue(item: ProjItem, month: string): boolean {
   return d >= 0 && d % item.every === 0;
 }
 
+/** Рост за год, заданный на экране поверх файла: для всех доходов и для всех расходов. null — как в файле. */
+export interface Rates {
+  income: number | null;
+  expense: number | null;
+}
+
+/** Рост статьи за год с учётом заданного на экране. */
+export function growthOf(item: ProjItem, r: Rates): number {
+  const set = item.kind === 'income' ? r.income : r.expense;
+  return set ?? item.growth;
+}
+
 /** Множитель роста через k месяцев после старта. */
-export function grown(item: ProjItem, k: number, growth = item.growth): number {
+export function grown(growth: number, k: number): number {
   return (1 + growth) ** (k / 12);
 }
 
@@ -120,6 +132,7 @@ export function project(
   start: string,
   startValue: number,
   end: string,
+  r: Rates,
 ): ProjPoint[] {
   const assetsAt = (month: string) => tracks.reduce((s, t) => s + conv(assetValueAtEnd(t, month), t.plan.account.currency), 0);
   const assets0 = assetsAt(start);
@@ -133,8 +146,9 @@ export function project(
       if (!isDue(it, month)) continue;
       const v = conv(it.amount, it.currency);
       const sign = it.kind === 'income' ? 1 : -1;
-      cash += sign * v * grown(it, k);
-      flatCash += sign * v * grown(it, k, it.kind === 'income' ? 0 : it.growth);
+      const g = growthOf(it, r);
+      cash += sign * v * grown(g, k);
+      flatCash += sign * v * grown(it.kind === 'income' ? 0 : g, k);
     }
     const assets = assetsAt(month);
     out.push({ month, value: cash + assets, flat: flatCash + assets });
