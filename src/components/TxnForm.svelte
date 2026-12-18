@@ -97,7 +97,7 @@
   let note = $state(init.note);
   let counterparty = $state(init.counterparty);
   let tags = $state<string[]>(init.tags);
-  // За какой месяц зарплата или налог. Пусто — по правилу payrollMonth; в файл пишется, только если отличается.
+  // За какой месяц операция. Пусто — по правилу payrollMonth; в файл пишется, только если отличается.
   let period = $state(init.period);
   // Покупка, за которую возврат: id в колонке refund_of. Пишется, только пока это возврат (расход с плюсом).
   let link = $state(init.link);
@@ -110,8 +110,9 @@
   const amount = $derived(parseUserAmount(amountStr));
   const validDate = $derived(/^\d{4}-\d{2}-\d{2}$/.test(date));
   const ruleMonth = $derived(validDate && type !== 'transfer' && category ? payrollMonth(date, type, category) : '');
-  // Выбор месяца — только у зарплаты и налогов: у них правило может ошибиться (отпускные наперёд).
-  const payroll = $derived(!!ruleMonth && !!category && isPayroll(type, category));
+  // Выбор месяца — у зарплаты и налогов: у них правило может ошибиться (отпускные наперёд). И у операции,
+  // где месяц уже записан в period: без выбора правка молча стёрла бы его.
+  const pickMonth = $derived(!!ruleMonth && !!category && (isPayroll(type, category) || !!init.period));
   const months = $derived.by(() => {
     if (!validDate) return [];
     const own = date.slice(0, 7);
@@ -194,7 +195,7 @@
       counterparty: counterparty.trim(),
       note: note.trim(),
       tags: tags.join(';'),
-      period: payroll && period && period !== ruleMonth ? period : '',
+      period: pickMonth && period && period !== ruleMonth ? period : '',
       refund_of: isRefund ? link : '',
     };
   }
@@ -418,7 +419,7 @@
         </div>
       </div>
 
-      {#if payroll}
+      {#if pickMonth}
         <div class="block">
           <span class="label">За какой месяц</span>
           <div class="chips">
