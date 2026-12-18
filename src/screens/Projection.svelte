@@ -62,12 +62,16 @@
 
   // Прогноз — с конца месяца перед сборкой: последнего полного месяца, по которому он собран.
   const start = $derived(p ? shiftMonth(p.built.slice(0, 7), -1) : '');
-  const endYear = $derived(p ? Number(p.built.slice(0, 4)) + 5 : 0);
+  const until = $derived(p?.until ?? '');
+  // «К концу 2029 года», а если прогноз кончается не в декабре — «На конец: Июнь 2029».
+  const endLabel = $derived(
+    until.endsWith('-12') ? `К концу ${until.slice(0, 4)} года` : until ? `На конец: ${formatMonth(until)}` : '',
+  );
   const points = $derived.by(() => {
     if (!p || !rates.data) return [];
     const s = actual.find((a) => a.month === start);
     if (!s) return [];
-    return project(p, tracks, conv, start, s.value, `${endYear}-12`, rateSet);
+    return project(p, tracks, conv, start, s.value, until, rateSet);
   });
 
   const chart = $derived.by(() => {
@@ -196,7 +200,7 @@
   {:else}
     {@const end = points[points.length - 1]}
     <div class="hero">
-      <span class="muted">К концу {endYear} года</span>
+      <span class="muted">{endLabel}</span>
       <span class="sum num">≈ {money(end.value)}</span>
     </div>
 

@@ -27,16 +27,20 @@ export interface ProjItem {
 
 export interface Projection {
   built: string;
+  /** Последний месяц прогноза, YYYY-MM. */
+  until: string;
   items: ProjItem[];
   assumptions: string[];
 }
 
 export function readProjection(m: Model): Projection | null {
   let built = '';
+  let until = '';
   const items: ProjItem[] = [];
   const assumptions: string[] = [];
   for (const r of m.projectionRows) {
     if (r.kind === 'built') built = r.next ?? '';
+    else if (r.kind === 'until') until = r.next ?? '';
     else if (r.kind === 'assumption') {
       if (r.name) assumptions.push(r.name);
     } else if (r.kind === 'income' || r.kind === 'expense') {
@@ -54,8 +58,9 @@ export function readProjection(m: Model): Projection | null {
       });
     }
   }
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(built) || !items.length) return null;
-  return { built, items, assumptions };
+  const day = /^\d{4}-\d{2}-\d{2}$/;
+  if (!day.test(built) || !day.test(until) || until <= built || !items.length) return null;
+  return { built, until: until.slice(0, 7), items, assumptions };
 }
 
 /** Сколько месяцев от a до b («2026-11» → «2027-02» = 3). */
