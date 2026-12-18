@@ -1,11 +1,11 @@
 <script lang="ts">
-  // Экран имущества: оценка, графики стоимости и вложенного, потеря стоимости по месяцам.
-  // Новая оценка пересчитывает все строки потери стоимости с покупки и сохраняет их одним коммитом.
+  // Экран имущества: во что обошлось снижение стоимости, оценка, графики стоимости, вложенного и снижения по месяцам.
+  // Новая оценка пересчитывает все строки снижения стоимости с покупки и сохраняет их одним коммитом.
 
   import AssetChart from '../components/AssetChart.svelte';
   import Header from '../components/Header.svelte';
   import Icon from '../components/Icon.svelte';
-  import { assetCurve, assetPlan, derivedRows, diffDerived, monthIndex, ownRows, shareAt, valueAt } from '../lib/asset';
+  import { assetCurve, assetPlan, derivedRows, diffDerived, monthIndex, ownRows, valueAt } from '../lib/asset';
   import { centsToInput, centsToStr, currencySymbol, formatDateShort, formatMoney, formatMonth, parseUserAmount, shiftMonth } from '../lib/format';
   import { router } from '../lib/router.svelte';
   import { app } from '../lib/store.svelte';
@@ -39,11 +39,31 @@
 
   const facts = $derived.by(() => {
     if (!plan || !curve) return null;
-    const invested = own.filter((o) => o.t.date <= today).reduce((s, o) => s + o.delta, 0);
-    const mine = invested + want.filter((d) => d.date <= today).reduce((s, d) => s + d.amount, 0);
+    const past = want.filter((d) => d.date <= today);
+    // Снижение рыночной стоимости моей доли — потеря при покупке и ступеньки первого числа.
+    const market = past.filter((d) => d.kind === 'drop' || d.kind === 'month').reduce((s, d) => s + d.amount, 0);
+    // Разница между заплаченным и рыночной стоимостью доли при покупке и при смене доли.
+    const extras = past
+      .filter((d) => d.kind === 'buy' || d.kind === 'share')
+      .map((d) => {
+        let when = 'покупке';
+        if (d.kind === 'share') {
+          const k = plan.shares.findIndex((e) => e.date === d.date);
+          when = k > 0 && plan.shares[k].share < plan.shares[k - 1].share ? 'продаже доли' : 'выкупе доли';
+        }
+        return { key: d.date + d.time, label: (d.amount > 0 ? 'Выгода при ' : 'Переплата при ') + when, amount: d.amount };
+      });
+    const all = [market, ...extras.map((e) => e.amount)];
+    const loss = -all.filter((a) => a < 0).reduce((s, a) => s + a, 0);
+    const gain = all.filter((a) => a > 0).reduce((s, a) => s + a, 0);
     const next = want.find((d) => d.kind === 'month' && d.date > today);
     const yearly = curve.q === null ? null : 1 - curve.q ** 12;
-    return { invested, mine, lost: invested - mine, whole: Math.round(valueAt(curve, nowN)), share: shareAt(plan, today), next, yearly };
+    // Сколько стоимость целиком теряет в деньгах за первый год и за последний год прогноза.
+    const lastYear = curve.horizon.slice(0, 4);
+    const k = monthIndex(plan, lastYear + '-01-01');
+    const lossFirst = Math.round(valueAt(curve, 0) - valueAt(curve, 12));
+    const lossLast = Math.round(valueAt(curve, k) - valueAt(curve, k + 12));
+    return { market, extras, net: market + extras.reduce((s, e) => s + e.amount, 0), loss, gain, next, yearly, lossFirst, lossLast, lastYear };
   });
 
   const chart = $derived.by(() => {
@@ -58,16 +78,17 @@
       while (j < sorted.length && sorted[j].t.date.slice(0, 7) <= mo) acc += sorted[j++].delta;
       return acc;
     });
-    // Потери — столбики вверх, выгода (например, доля куплена дешевле рынка) — отдельной отметкой.
+    // Столбики — снижение рыночной стоимости доли, выгода при смене доли — отдельной отметкой.
     const loss = new Map<string, number>();
     const gain = new Map<string, number>();
     for (const d of want) {
       const k = d.date.slice(0, 7);
-      if (d.amount < 0) loss.set(k, (loss.get(k) ?? 0) - d.amount);
-      else gain.set(k, (gain.get(k) ?? 0) + d.amount);
+      if (d.kind === 'drop' || d.kind === 'month') loss.set(k, (loss.get(k) ?? 0) - d.amount);
+      else if (d.amount > 0) gain.set(k, (gain.get(k) ?? 0) + d.amount);
     }
     return {
       months,
+      price: plan.price,
       value: months.map((_, k) => Math.round(valueAt(curve, k))),
       invested,
       losses: months.map((mo) => loss.get(mo) ?? 0),
@@ -76,7 +97,6 @@
     };
   });
 
-  const events = $derived(want.filter((d) => d.kind !== 'month'));
   const cur = $derived(acc?.currency ?? 'EUR');
   const money = (c: number, o = {}) => formatMoney(c, cur, { cents: 'never', ...o });
 
@@ -92,7 +112,7 @@
       kind: 'asset',
       opId: crypto.randomUUID(),
       createdAt: Date.now(),
-      message: `${acc.name}: ${what}, строк потери стоимости: ${d.rows.length}`,
+      message: `${acc.name}: ${what}, строк снижения стоимости: ${d.rows.length}`,
       account: id,
       categories: [...plan.categories],
       rows: d.rows,
@@ -120,13 +140,26 @@
     </div>
   {:else}
     {#if facts}
-      <div class="hero">
-        <span class="muted">Моя доля {Math.round(facts.share * 100)}% стоит</span>
-        <span class="sum num">{money(facts.mine)}</span>
-        <span class="muted">
-          вложено {money(facts.invested)},
-          {#if facts.lost >= 0}потеряно <span class="neg">{money(facts.lost)}</span>{:else}выгода <span class="pos">{money(-facts.lost)}</span>{/if}
-        </span>
+      <div class="card sumcard">
+        <span class="muted">Во что обошлось снижение стоимости</span>
+        <span class="sum num" class:neg={facts.net < 0} class:pos={facts.net > 0}>{money(facts.net, { plus: true })}</span>
+        {#if facts.gain && facts.loss}
+          <div class="meter" role="img" aria-label="Выгода покрыла {Math.round(Math.min(1, facts.gain / facts.loss) * 100)}% снижения стоимости">
+            <span class="covered" style:width="{Math.min(1, facts.gain / facts.loss) * 100}%"></span>
+          </div>
+        {/if}
+        <div class="rows">
+          <div class="r"><span><i class="sw lossw"></i>Снижение рыночной стоимости моей доли</span><span class="num">{money(facts.market, { plus: true })}</span></div>
+          {#each facts.extras as e (e.key)}
+            <div class="r">
+              <span><i class="sw" class:gainw={e.amount > 0} class:lossw={e.amount < 0}></i>{e.label}</span>
+              <span class="num">{money(e.amount, { plus: true })}</span>
+            </div>
+          {/each}
+        </div>
+        {#if facts.gain && facts.loss}
+          <p class="sub muted">Выгода покрыла {Math.round(Math.min(1, facts.gain / facts.loss) * 100)}% снижения стоимости.</p>
+        {/if}
       </div>
     {/if}
 
@@ -146,7 +179,6 @@
         <p class="sub warn">Оценку можно задать после первого числа месяца, следующего за покупкой.</p>
       {:else if dirty && facts}
         <p class="sub">
-          С этой оценкой стоимость падает на {facts.yearly !== null ? (facts.yearly * 100).toFixed(1) : '—'}% в год.
           {#if facts.next}В {formatMonth(facts.next.date.slice(0, 7)).toLowerCase()} спишется {money(facts.next.amount)}.{/if}
           Все месяцы с покупки до конца {curve?.horizon.slice(0, 4)} года пересчитаются.
         </p>
@@ -156,9 +188,7 @@
         </div>
       {:else if saved?.estimate}
         <p class="sub muted">
-          Оценка {formatDateShort(saved.estimate.date)}.
-          {#if facts?.yearly != null}Стоимость падает на {(facts.yearly * 100).toFixed(1)}% в год, ступенькой первого числа каждого месяца.{/if}
-          Строки потери стоимости стоят до конца {saved.horizon.slice(0, 4)} года.
+          Оценка {formatDateShort(saved.estimate.date)}. По ней пересчитаны все месяцы с покупки, строки стоят до конца {saved.horizon.slice(0, 4)} года.
         </p>
       {:else}
         <p class="sub muted">Оценки ещё нет. Введите, за сколько можно продать сейчас.</p>
@@ -166,7 +196,7 @@
       {#if stale && !dirty}
         <div class="stale">
           <Icon name="alert" size={18} />
-          <span>Строки потери стоимости не совпадают с оценкой: {savedDiff!.added + savedDiff!.changed + savedDiff!.removed} изменений.</span>
+          <span>Строки снижения стоимости не совпадают с оценкой: {savedDiff!.added + savedDiff!.changed + savedDiff!.removed} изменений.</span>
           <button class="btn primary" onclick={() => save(false)}>Пересчитать</button>
         </div>
       {/if}
@@ -175,36 +205,16 @@
     {#if chart && chart.months.length > 1}
       <div class="card block">
         <AssetChart {...chart} currency={cur} />
+        {#if facts?.yearly != null}
+          <p class="sub muted cap">
+            {#if plan.drop}При покупке стоимость сразу упала на {+(plan.drop * 100).toFixed(1)}%, дальше{:else}Стоимость{/if} падает на
+            {(facts.yearly * 100).toFixed(1)}% в год: первого числа каждого месяца на один и тот же процент. Поэтому в деньгах каждый год
+            теряется чуть меньше: за первый год {money(facts.lossFirst)}, за {facts.lastYear} — {money(facts.lossLast)}, и линия выглядит
+            почти прямой. Столбики — снижение стоимости моей доли за месяц, зелёная отметка — выгода при смене доли.
+          </p>
+        {/if}
       </div>
     {/if}
-
-    <div class="section-title">События</div>
-    <div class="card list">
-      <div class="row">
-        <div>
-          <div>Покупка</div>
-          <div class="muted small">{formatDateShort(plan.buyDate)} · цена целиком {money(plan.price)}</div>
-        </div>
-      </div>
-      {#each events as e (e.date + e.time)}
-        <div class="row">
-          <div>
-            <div>{e.kind === 'drop' ? 'Потеря при покупке' : e.kind === 'buy' ? 'Доля при покупке' : 'Смена доли'}</div>
-            <div class="muted small">{formatDateShort(e.date)} · {e.note}</div>
-          </div>
-          <span class="num" class:neg={e.amount < 0} class:pos={e.amount > 0}>{money(e.amount, { plus: true })}</span>
-        </div>
-      {/each}
-      {#each plan.estimates as e (e.date)}
-        <div class="row">
-          <div>
-            <div>Оценка</div>
-            <div class="muted small">{formatDateShort(e.date)}{e.note ? ' · ' + e.note : ''}</div>
-          </div>
-          <span class="num">{money(e.value)}</span>
-        </div>
-      {/each}
-    </div>
 
     <a class="more" href={router.href('/ops', { account: id })}>Все операции счёта <Icon name="right" size={16} /></a>
   {/if}
@@ -216,11 +226,58 @@
     margin: 0 auto;
     padding: 4px 16px 24px;
   }
-  .hero {
+  .sumcard {
     display: flex;
     flex-direction: column;
-    gap: 2px;
-    padding: 4px 4px 14px;
+    gap: 4px;
+    padding: 14px 16px;
+    margin-bottom: 16px;
+  }
+  .meter {
+    position: relative;
+    height: 10px;
+    margin: 8px 0 4px;
+    border-radius: 5px;
+    background: var(--s8);
+    overflow: hidden;
+  }
+  .covered {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background: var(--pos);
+    border-left: 2px solid var(--surface);
+  }
+  .rows {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 6px;
+    font-size: 14px;
+  }
+  .r {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .sw {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
+    margin-right: 7px;
+    vertical-align: -1px;
+  }
+  .lossw {
+    background: var(--s8);
+  }
+  .gainw {
+    background: var(--pos);
+  }
+  .cap {
+    margin-top: 12px;
+    line-height: 1.45;
   }
   .sum {
     font-size: 34px;
@@ -279,22 +336,6 @@
   .block {
     margin-top: 16px;
     padding: 14px 14px 12px;
-  }
-  .list {
-    padding: 4px 0;
-  }
-  .row {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 12px;
-    padding: 11px 16px;
-  }
-  .row + .row {
-    border-top: 1px solid var(--line);
-  }
-  .small {
-    font-size: 13px;
   }
   .more {
     display: flex;

@@ -1,11 +1,14 @@
 <script lang="ts">
   // Графики имущества с общей шкалой месяцев: сверху стоимость целиком и сколько вложено,
-  // снизу потеря стоимости моей доли, списанная в этом месяце. Выгода — зелёная отметка под осью. Будущие месяцы бледнее.
+  // снизу снижение стоимости моей доли, списанное в этом месяце. Выгода — зелёная отметка под осью. Будущие месяцы бледнее.
+  // Если при покупке стоимость сразу упала, слева перед первым месяцем стоит точка с ценой покупки и обрыв вниз.
+  // Шкала стоимости начинается не с нуля: так видны и обрыв при покупке, и наклон.
 
   import { formatMoney, formatMonth } from '../lib/format';
 
   let {
     months,
+    price,
     value,
     invested,
     losses,
@@ -14,6 +17,8 @@
     currency,
   }: {
     months: string[];
+    /** Цена целиком при покупке. */
+    price: number;
     value: number[];
     invested: number[];
     losses: number[];
@@ -39,22 +44,40 @@
   }
 
   const len = $derived(months.length);
-  const x = (i: number) => PAD_L + (len > 1 ? (i / (len - 1)) * (W - PAD_L - PAD_R) : 0);
-  const s1 = $derived(niceScale(Math.max(...value, ...invested, 1) / 100, 3));
-  const y1 = (c: number) => PAD_T + (H1 - PAD_T - PAD_B) * (1 - c / 100 / s1.top);
+  // Точка покупки стоит на индексе −1, если стоимость при покупке сразу упала.
+  const lead = $derived(price > value[0] ? 1 : 0);
+  const x = (i: number) => PAD_L + ((i + lead) / Math.max(1, len - 1 + lead)) * (W - PAD_L - PAD_R);
+  const vAt = (i: number) => (i < 0 ? price : value[i]);
+  const invAt = (i: number) => invested[Math.max(0, i)];
+  const s1 = $derived.by(() => {
+    const all = [...value, ...invested, price];
+    const hi = Math.max(...all, 1) / 100;
+    const lo = Math.min(...all) / 100;
+    const step = niceScale(Math.max(hi - lo, 1), 4).step;
+    const bottom = Math.max(0, Math.floor(lo / step) * step);
+    const top = Math.ceil(hi / step) * step;
+    return { step, bottom, top: top > bottom ? top : bottom + step };
+  });
+  const y1 = (c: number) => PAD_T + (H1 - PAD_T - PAD_B) * (1 - (c / 100 - s1.bottom) / (s1.top - s1.bottom));
+  const ticks1 = $derived(Array.from({ length: Math.round((s1.top - s1.bottom) / s1.step) + 1 }, (_, i) => s1.bottom + i * s1.step));
+  const dropPct = $derived(lead ? new Intl.NumberFormat('ru', { maximumFractionDigits: 1 }).format((1 - value[0] / price) * 100) : '');
   const s2 = $derived(niceScale(Math.max(...losses, 1) / 100, 2));
   const GAIN_H = 14;
   const y2 = (c: number) => 6 + (H2 - 6 - PAD_B - GAIN_H) * (1 - Math.max(0, c) / 100 / s2.top);
   const ticks = (s: { step: number; top: number }) => Array.from({ length: Math.round(s.top / s.step) + 1 }, (_, i) => i * s.step);
 
   const cut = $derived(Math.max(0, Math.min(len - 1, nowIndex)));
-  function path(vals: number[], from: number, to: number): string {
+  function path(at: (i: number) => number, from: number, to: number): string {
     let d = '';
-    for (let i = from; i <= to; i++) d += `${i === from ? 'M' : 'L'}${x(i).toFixed(1)} ${y1(vals[i]).toFixed(1)}`;
+    for (let i = from; i <= to; i++) {
+      // Обрыв при покупке — вертикально вниз, а не наклонной линией.
+      if (i === 0 && from < 0) d += `V${y1(at(0)).toFixed(1)}`;
+      d += `${i === from ? 'M' : 'L'}${x(i).toFixed(1)} ${y1(at(i)).toFixed(1)}`;
+    }
     return d;
   }
   const years = $derived(months.map((mo, i) => ({ mo, i })).filter(({ mo }) => mo.endsWith('-01')));
-  const bw = $derived(Math.max(2, Math.min(8, ((W - PAD_L - PAD_R) / Math.max(1, len)) * 0.6)));
+  const bw = $derived(Math.max(2, Math.min(8, ((W - PAD_L - PAD_R) / Math.max(1, len + lead)) * 0.6)));
 
   let hover = $state<number | null>(null);
   let box = $state<HTMLElement>();
@@ -63,42 +86,48 @@
     const svg = box.querySelector('svg')!;
     const r = svg.getBoundingClientRect();
     const px = ((e.clientX - r.left) / r.width) * W;
-    hover = Math.max(0, Math.min(len - 1, Math.round(((px - PAD_L) / (W - PAD_L - PAD_R)) * (len - 1))));
+    hover = Math.max(-lead, Math.min(len - 1, Math.round(((px - PAD_L) / (W - PAD_L - PAD_R)) * (len - 1 + lead)) - lead));
   }
   const i = $derived(hover ?? cut);
 </script>
 
 <div class="readout">
-  <span class="muted">{formatMonth(months[i])}{i > cut ? ' · прогноз' : ''}</span>
-  <span><i class="sw s1"></i>Стоимость <strong class="num">{formatMoney(value[i], currency, { cents: 'never' })}</strong></span>
-  <span><i class="sw s2"></i>Вложено <strong class="num">{formatMoney(invested[i], currency, { cents: 'never' })}</strong></span>
-  <span><i class="sw s8"></i>Потеря <strong class="num">{formatMoney(-losses[i], currency, { cents: 'never' })}</strong></span>
-  {#if gains[i]}
+  <span class="muted">{i < 0 ? 'Покупка' : formatMonth(months[i])}{i > cut ? ' · прогноз' : ''}</span>
+  <span><i class="sw s1"></i>Стоимость <strong class="num">{formatMoney(vAt(i), currency, { cents: 'never' })}</strong></span>
+  <span><i class="sw s2"></i>Вложено <strong class="num">{formatMoney(invAt(i), currency, { cents: 'never' })}</strong></span>
+  {#if i >= 0}
+    <span><i class="sw s8"></i>Снижение <strong class="num">{formatMoney(-losses[i], currency, { cents: 'never' })}</strong></span>
+  {/if}
+  {#if i >= 0 && gains[i]}
     <span><i class="sw gain"></i>Выгода <strong class="num">{formatMoney(gains[i], currency, { cents: 'never', plus: true })}</strong></span>
   {/if}
 </div>
 
 <div bind:this={box} class="plots" onpointermove={move} onpointerdown={move} onpointerleave={() => (hover = null)} role="presentation">
   <svg viewBox="0 0 {W} {H1}" role="img" aria-label="Стоимость целиком и вложенные деньги по месяцам">
-    {#each ticks(s1) as t (t)}
-      <line x1={PAD_L} x2={W} y1={y1(t * 100)} y2={y1(t * 100)} class={t === 0 ? 'base' : 'grid'} />
+    {#each ticks1 as t (t)}
+      <line x1={PAD_L} x2={W} y1={y1(t * 100)} y2={y1(t * 100)} class={t === s1.bottom ? 'base' : 'grid'} />
       <text x={PAD_L - 6} y={y1(t * 100) + 4} class="tick" text-anchor="end">{compact.format(t)}</text>
     {/each}
     {#each years as { mo, i: k } (mo)}
       <text x={x(k)} y={H1 - 5} class="tick" text-anchor="middle">{mo.slice(0, 4)}</text>
     {/each}
-    <path d={path(invested, 0, cut)} class="ln s2 dash" />
-    <path d={path(invested, cut, len - 1)} class="ln s2 dash future" />
-    <path d={path(value, 0, cut)} class="ln s1" />
-    <path d={path(value, cut, len - 1)} class="ln s1 future" />
+    <path d={path(invAt, -lead, cut)} class="ln s2 dash" />
+    <path d={path(invAt, cut, len - 1)} class="ln s2 dash future" />
+    <path d={path(vAt, -lead, cut)} class="ln s1" />
+    <path d={path(vAt, cut, len - 1)} class="ln s1 future" />
+    {#if lead}
+      <circle cx={x(-1)} cy={y1(price)} r="3" class="buy" />
+      <text x={x(-1) + 7} y={y1(price) + 4} class="tick">−{dropPct}%</text>
+    {/if}
     {#if hover != null}
       <line x1={x(hover)} x2={x(hover)} y1={PAD_T} y2={H1 - PAD_B} class="cross" />
     {/if}
-    <circle cx={x(i)} cy={y1(value[i])} r="4.5" class="dot s1" />
-    <circle cx={x(i)} cy={y1(invested[i])} r="4" class="dot s2" />
+    <circle cx={x(i)} cy={y1(vAt(i))} r="4.5" class="dot s1" />
+    <circle cx={x(i)} cy={y1(invAt(i))} r="4" class="dot s2" />
   </svg>
 
-  <svg viewBox="0 0 {W} {H2}" role="img" aria-label="Потеря стоимости моей доли по месяцам">
+  <svg viewBox="0 0 {W} {H2}" role="img" aria-label="Снижение стоимости моей доли по месяцам">
     {#each ticks(s2) as t (t)}
       <line x1={PAD_L} x2={W} y1={y2(t * 100)} y2={y2(t * 100)} class={t === 0 ? 'base' : 'grid'} />
       <text x={PAD_L - 6} y={y2(t * 100) + 4} class="tick" text-anchor="end">{compact.format(t)}</text>
@@ -216,6 +245,9 @@
   }
   .bar {
     fill: var(--s8);
+  }
+  .buy {
+    fill: var(--s1);
   }
   .gain,
   .sw.gain {
