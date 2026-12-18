@@ -15,8 +15,11 @@
   async function save() {
     const [owner = '', name = ''] = repo.trim().split('/');
     const repoChanged = owner !== app.settings.owner || name !== app.settings.repo;
+    // Неотправленные изменения сделаны в прежнем репозитории, в новый их не отправить.
+    const n = app.outbox.length;
+    if (repoChanged && n && !confirm(`Неотправленных изменений: ${n}. После смены репозитория они пропадут. Сменить?`)) return;
     app.saveSettings({ token: token.trim(), owner, repo: name, branch: 'main' });
-    if (repoChanged && app.snapshot) await app.resetLocal();
+    if (repoChanged && (app.snapshot || n)) await app.resetLocal();
     else await app.sync();
   }
 
