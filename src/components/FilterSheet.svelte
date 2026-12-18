@@ -32,12 +32,6 @@
   const archivedTags = $derived(m.tags.filter((t) => t.archived && !f.tags.includes(t.id)));
   let showArchivedTags = $state(false);
 
-  // Выбор категории открывается с начала, а не там, где был прокручен фильтр.
-  let anchor = $state<HTMLElement>();
-  $effect(() => {
-    void picking;
-    anchor?.parentElement?.scrollTo(0, 0);
-  });
   const presets = periodPresets();
 
   function toggle(k: 'types' | 'accounts' | 'currencies' | 'tags', v: string) {
@@ -62,8 +56,7 @@
   }
 </script>
 
-<Sheet title={picking ? 'Категория' : 'Фильтр'} {onclose}>
-  <div bind:this={anchor} hidden></div>
+<Sheet title={picking ? 'Категория' : 'Фильтр'} {onclose} view={picking}>
   {#if picking}
     <div class="seg" role="tablist">
       {#each PICK_TYPES as k (k)}

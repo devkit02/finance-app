@@ -26,12 +26,6 @@
   const archived = $derived(m.accounts.filter((a) => a.archived));
   const shown = $derived(showArchived ? [...active, ...archived] : active);
 
-  let anchor = $state<HTMLElement>();
-  $effect(() => {
-    void picking;
-    anchor?.parentElement?.scrollTo(0, 0);
-  });
-
   function toggleAccount(id: string) {
     v.excludedAccounts = v.excludedAccounts.includes(id) ? v.excludedAccounts.filter((x) => x !== id) : [...v.excludedAccounts, id];
   }
@@ -51,8 +45,7 @@
   const badDates = $derived(!!v.from && !!v.to && v.from > v.to);
 </script>
 
-<Sheet title={picking ? 'Не учитывать категорию' : 'Что считать'} {onclose}>
-  <div bind:this={anchor} hidden></div>
+<Sheet title={picking ? 'Не учитывать категорию' : 'Что считать'} {onclose} view={picking}>
   {#if picking}
     <div class="seg" role="tablist">
       {#each PICK_TYPES as k (k)}

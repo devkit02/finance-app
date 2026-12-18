@@ -3,8 +3,26 @@
   import { onMount } from 'svelte';
   import Icon from './Icon.svelte';
 
-  let { title, onclose, children, footer }: { title: string; onclose: () => void; children: Snippet; footer?: Snippet } =
-    $props();
+  let {
+    title,
+    onclose,
+    children,
+    footer,
+    view,
+  }: {
+    title: string;
+    onclose: () => void;
+    children: Snippet;
+    footer?: Snippet;
+    /** Что сейчас показано в листе. При смене лист прокручивается к началу: выбор категории — не там, где была форма. */
+    view?: unknown;
+  } = $props();
+
+  let body = $state<HTMLElement>();
+  $effect(() => {
+    void view;
+    body?.scrollTo(0, 0);
+  });
 
   onMount(() => {
     const prev = document.body.style.overflow;
@@ -24,7 +42,7 @@
     <h2>{title}</h2>
     <button class="close" onclick={onclose} aria-label="Закрыть"><Icon name="x" size={20} /></button>
   </div>
-  <div class="body">
+  <div class="body" bind:this={body}>
     {@render children()}
   </div>
   {#if footer}

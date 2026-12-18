@@ -13,17 +13,9 @@
   const refundFor = untrack(() => (entry.kind === 'refund' ? entry.purchase : undefined));
   let picking = $state(false);
   let form = $state<ReturnType<typeof TxnForm>>();
-
-  // Выбор категории открывается с начала, а не там, где была прокручена форма.
-  let anchor = $state<HTMLElement>();
-  $effect(() => {
-    void picking;
-    anchor?.parentElement?.scrollTo(0, 0);
-  });
 </script>
 
-<Sheet title={editTxn ? 'Операция' : refundFor ? 'Возврат' : 'Новая операция'} onclose={() => ui.close()}>
-  <div bind:this={anchor} hidden></div>
+<Sheet title={editTxn ? 'Операция' : refundFor ? 'Возврат' : 'Новая операция'} onclose={() => ui.close()} view={picking}>
   <TxnForm
     bind:this={form}
     txn={editTxn}
