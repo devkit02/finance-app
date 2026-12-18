@@ -4,8 +4,8 @@
   import AccountSheet from './components/AccountSheet.svelte';
   import AddButton from './components/AddButton.svelte';
   import Drawer from './components/Drawer.svelte';
-  import EntrySheet from './components/EntrySheet.svelte';
   import Icon from './components/Icon.svelte';
+  import TxnForm from './components/TxnForm.svelte';
   import { rates } from './lib/rates.svelte';
   import { router } from './lib/router.svelte';
   import { app } from './lib/store.svelte';
@@ -76,7 +76,7 @@
 
   {#if ui.entry}
     {#key ui.entry}
-      <EntrySheet entry={ui.entry} />
+      <TxnForm entry={ui.entry} />
     {/key}
   {/if}
 

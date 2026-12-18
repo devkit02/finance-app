@@ -1,40 +1,57 @@
 <script lang="ts">
-  // Форма операции. Счёт по умолчанию не выбирается: его всегда указывают явно.
+  // Ввод и правка операции в выезжающем листе. Новая открывается с типом, выбранным на кнопке «+»,
+  // тип меняется переключателем сверху. Счёт по умолчанию не выбирается: его всегда указывают явно.
   // После неудачной попытки сохранить обязательные пустые поля подсвечиваются.
   // Возврат за покупку открывается из неё кнопкой «Вернуть»: счёт, категория, теги и остаток суммы — из покупки.
 
+  import { untrack } from 'svelte';
   import { colors } from '../lib/colors.svelte';
   import type { Row } from '../lib/csv';
   import { describeRow } from '../lib/describe';
   import { centsToInput, centsToStr, currencySymbol, formatDateShort, formatMoney, formatMonth, localDate, localTime, parseUserAmount, shiftMonth } from '../lib/format';
   import { categoryLabel, isLeaf, isPayroll, newTxnId, payrollMonth, refundedByCurrency, topCategory, type Account, type FlowType, type Txn } from '../lib/model';
   import { app } from '../lib/store.svelte';
-  import { ui } from '../lib/ui.svelte';
-  import { untrack } from 'svelte';
+  import { ui, type EntryState } from '../lib/ui.svelte';
   import CategoryPicker from './CategoryPicker.svelte';
   import Icon from './Icon.svelte';
+  import Sheet from './Sheet.svelte';
   import TypeMark from './TypeMark.svelte';
 
-  let {
-    txn,
-    newType,
-    refundFor,
-    onpicking,
-  }: { txn?: Txn; newType?: FlowType; refundFor?: Txn; onpicking?: (on: boolean) => void } = $props();
+  let { entry }: { entry: EntryState } = $props();
 
   const m = $derived(app.model);
 
-  // Начальные значения берутся один раз при открытии формы.
-  const init = untrack(() => {
+  // Форма создаётся заново на каждое открытие (App держит её под {#key}): начальные значения берутся один раз.
+  const txn = untrack(() => (entry.kind === 'edit' ? entry.txn : undefined));
+  const refundFor = untrack(() => (entry.kind === 'refund' ? entry.purchase : undefined));
+  const newType = untrack(() => (entry.kind === 'new' ? entry.type : 'expense'));
+  const now = new Date();
+  const blank = {
+    type: newType,
+    amount: '',
+    flip: false,
+    account: null as string | null,
+    toAccount: null as string | null,
+    toAmount: '',
+    category: null as string | null,
+    date: localDate(now),
+    time: localTime(now),
+    note: '',
+    counterparty: '',
+    tags: [] as string[],
+    period: '',
+    link: '',
+  };
+  const init: typeof blank = untrack(() => {
     if (txn) {
       return {
-        type: (txn.type === 'opening' ? 'expense' : txn.type) as FlowType,
+        type: txn.type === 'opening' ? 'expense' : txn.type,
         amount: centsToInput(txn.amount),
         flip: txn.type === 'expense' ? txn.amount > 0 : txn.type === 'income' ? txn.amount < 0 : false,
-        account: txn.account as string | null,
-        toAccount: (txn.toAccount || null) as string | null,
+        account: txn.account,
+        toAccount: txn.toAccount || null,
         toAmount: txn.toAccount ? centsToInput(txn.toAmount) : '',
-        category: (txn.category || null) as string | null,
+        category: txn.category || null,
         date: txn.date,
         time: txn.time,
         note: txn.note,
@@ -44,44 +61,21 @@
         link: txn.refundOf,
       };
     }
-    const now = new Date();
     if (refundFor) {
       // Сумма — сколько ещё не вернули в валюте покупки.
       const cur = m.accountById.get(refundFor.account)?.currency ?? '';
       const left = -refundFor.amount - (refundedByCurrency(m, refundFor).get(cur) ?? 0);
       return {
-        type: 'expense' as FlowType,
+        ...blank,
         amount: left > 0 ? centsToInput(left) : '',
         flip: true,
-        account: refundFor.account as string | null,
-        toAccount: null as string | null,
-        toAmount: '',
-        category: (refundFor.category || null) as string | null,
-        date: localDate(now),
-        time: localTime(now),
-        note: '',
-        counterparty: '',
+        account: refundFor.account,
+        category: refundFor.category || null,
         tags: [...refundFor.tags],
-        period: '',
         link: refundFor.id,
       };
     }
-    return {
-      type: (newType ?? 'expense') as FlowType,
-      amount: '',
-      flip: false,
-      account: null as string | null,
-      toAccount: null as string | null,
-      toAmount: '',
-      category: null as string | null,
-      date: localDate(now),
-      time: localTime(now),
-      note: '',
-      counterparty: '',
-      tags: [] as string[],
-      period: '',
-      link: '',
-    };
+    return blank;
   });
 
   let type = $state<FlowType>(init.type);
@@ -103,8 +97,6 @@
   let tried = $state(false);
   let picking = $state(false);
   let showMore = $state(!!(init.counterparty || init.tags.length));
-
-  $effect(() => onpicking?.(picking));
 
   const amount = $derived(parseUserAmount(amountStr));
   const validDate = $derived(/^\d{4}-\d{2}-\d{2}$/.test(date));
@@ -253,16 +245,6 @@
   ];
   // Знак суммы: минус — деньги ушли, плюс — пришли.
   const negative = $derived(type === 'expense' ? !flip : type === 'income' ? flip : true);
-
-  export function save() {
-    submit();
-  }
-  export function canDelete() {
-    return !!txn;
-  }
-  export function del() {
-    remove();
-  }
 </script>
 
 {#snippet accountChips(current: string | null, set: (id: string) => void, forTransfer: boolean, exclude: string | null)}
@@ -278,183 +260,208 @@
   </div>
 {/snippet}
 
-{#if picking}
-  <CategoryPicker
-    {m}
-    type={type === 'income' ? 'income' : 'expense'}
-    selected={category}
-    onpick={(id) => {
-      category = id;
-      picking = false;
-    }}
-    onback={() => (picking = false)} />
-{:else}
-  <div class="form">
-    {#if txn?.type === 'opening'}
-      <p class="muted">Это начальный остаток счёта. Его можно удалить, а менять лучше прямо в файле.</p>
-    {:else}
-      <div class="seg" role="tablist">
-        {#each TYPES as [k, label] (k)}
-          <button role="tab" aria-selected={type === k} class:on={type === k} class={k} onclick={() => setType(k)}>
-            <TypeMark type={k} size={24} muted={type !== k} />{label}
-          </button>
-        {/each}
-      </div>
-
-      <div class="amount-box" class:missing={tried && missing.amount}>
-        {#if type === 'transfer'}
-          <span class="sign transfer"><Icon name="swap" size={26} stroke={2.4} /></span>
-        {:else}
-          <span class="sign" class:neg={negative} class:pos={!negative}>{negative ? '−' : '+'}</span>
-        {/if}
-        <input class="amount num" inputmode="decimal" placeholder="0" bind:value={amountStr} aria-label="Сумма" />
-        <span class="cur">{acc ? currencySymbol(acc.currency) : ''}</span>
-      </div>
-      {#if isPurchase && txn}
-        <div class="flip-row">
-          <button class="chip" onclick={() => ui.openRefund(txn)}>
-            <Icon name="undo" size={16} /> Вернуть
-          </button>
-          <span class="hint muted">Записать деньги, которые вернули за эту покупку</span>
+<Sheet title={txn ? 'Операция' : refundFor ? 'Возврат' : 'Новая операция'} onclose={() => ui.close()} view={picking}>
+  {#if picking}
+    <CategoryPicker
+      {m}
+      type={type === 'income' ? 'income' : 'expense'}
+      selected={category}
+      onpick={(id) => {
+        category = id;
+        picking = false;
+      }}
+      onback={() => (picking = false)} />
+  {:else}
+    <div class="form">
+      {#if txn?.type === 'opening'}
+        <p class="muted">Это начальный остаток счёта. Его можно удалить, а менять лучше прямо в файле.</p>
+      {:else}
+        <div class="seg" role="tablist">
+          {#each TYPES as [k, label] (k)}
+            <button role="tab" aria-selected={type === k} class:on={type === k} class={k} onclick={() => setType(k)}>
+              <TypeMark type={k} size={24} muted={type !== k} />{label}
+            </button>
+          {/each}
         </div>
-        {#if ownRefunds.length}
+
+        <div class="amount-box" class:missing={tried && missing.amount}>
+          {#if type === 'transfer'}
+            <span class="sign transfer"><Icon name="swap" size={26} stroke={2.4} /></span>
+          {:else}
+            <span class="sign" class:neg={negative} class:pos={!negative}>{negative ? '−' : '+'}</span>
+          {/if}
+          <input class="amount num" inputmode="decimal" placeholder="0" bind:value={amountStr} aria-label="Сумма" />
+          <span class="cur">{acc ? currencySymbol(acc.currency) : ''}</span>
+        </div>
+        {#if isPurchase && txn}
+          <div class="flip-row">
+            <button class="chip" onclick={() => ui.openRefund(txn)}>
+              <Icon name="undo" size={16} /> Вернуть
+            </button>
+            <span class="hint muted">Записать деньги, которые вернули за эту покупку</span>
+          </div>
+          {#if ownRefunds.length}
+            <div class="block">
+              <span class="label">Возвраты</span>
+              <div class="links">
+                {#each ownRefunds as r (r.id)}
+                  <button class="link-row" onclick={() => ui.openEdit(r)}>
+                    <span>{formatDateShort(r.date)} · {m.accountById.get(r.account)?.name ?? r.account}</span>
+                    <span class="num pos">{txnMoney(r)}</span>
+                  </button>
+                {/each}
+              </div>
+            </div>
+          {/if}
+        {:else if type === 'expense'}
+          <div class="flip-row">
+            <button class="chip" class:on={flip} onclick={() => (flip = !flip)}>
+              <Icon name="undo" size={16} /> Возврат
+            </button>
+            <span class="hint muted">
+              {flip && !link ? 'Деньги вернулись: кешбек, чья-то доля, продажа вещи. Возврат за одну покупку — кнопкой «Вернуть» в ней' : ''}
+            </span>
+          </div>
+          {#if isRefund && link}
+            <div class="block">
+              <span class="label">Возврат за</span>
+              <div class="links">
+                <div class="link-row">
+                  {#if purchase}
+                    <span class="link-main">
+                      <span class="link-title">{txnTitle(purchase)}</span>
+                      <span class="hint muted">{formatDateShort(purchase.date)} · {txnMoney(purchase)}</span>
+                    </span>
+                  {:else}
+                    <span class="muted">Покупка не найдена: её удалили</span>
+                  {/if}
+                  <button class="unlink" onclick={() => (link = '')} aria-label="Отвязать от покупки"><Icon name="x" size={18} /></button>
+                </div>
+              </div>
+              {#if purchase && validDate && purchase.month !== date.slice(0, 7)}
+                <span class="hint muted">В аналитике считается за {formatMonth(purchase.month, purchase.month.slice(0, 4) !== date.slice(0, 4)).toLowerCase()} — месяц покупки. На счёте деньги — в день даты.</span>
+              {/if}
+            </div>
+          {/if}
+        {:else if type === 'income' && flip}
+          <div class="flip-row">
+            <button class="chip on" onclick={() => (flip = false)}>Минус</button>
+          </div>
+        {/if}
+
+        <div class="block" class:missing={tried && missing.account}>
+          <span class="label">{type === 'transfer' ? 'Откуда' : 'Счёт'}</span>
+          {@render accountChips(account, (id) => (account = id), type === 'transfer', null)}
+        </div>
+
+        {#if type === 'transfer'}
+          <div class="block" class:missing={tried && missing.toAccount}>
+            <span class="label">Куда</span>
+            {@render accountChips(toAccount, (id) => (toAccount = id), true, account)}
+          </div>
+          {#if !sameCurrency}
+            <div class="block" class:missing={tried && missing.toAmount}>
+              <span class="label">Зачислено, {toAcc ? currencySymbol(toAcc.currency) : ''}</span>
+              <input class="field num" inputmode="decimal" placeholder="0" bind:value={toAmountStr} />
+              {#if rateText}<span class="hint muted">Курс: {rateText}</span>{/if}
+            </div>
+          {/if}
+        {:else}
+          <div class="block" class:missing={tried && missing.category}>
+            <span class="label">Категория</span>
+            <button class="field picker-btn" onclick={() => (picking = true)}>
+              {#if category && m.categoryById.get(category)}
+                <span class="sw" style:background={colors.of(topCategory(m, category)?.id)}></span>
+                <span>{categoryLabel(m, category)}</span>
+              {:else}
+                <span class="muted">Выберите категорию</span>
+              {/if}
+              <span class="chev"><Icon name="right" size={18} /></span>
+            </button>
+          </div>
+        {/if}
+
+        <div class="block">
+          <span class="label">Описание</span>
+          <input class="field" placeholder="Что это было" bind:value={note} enterkeyhint="done" />
+        </div>
+
+        <div class="row2">
+          <div class="block" class:missing={tried && missing.date}>
+            <span class="label">Дата</span>
+            <input class="field" type="date" bind:value={date} />
+          </div>
+          <div class="block" class:missing={tried && missing.time}>
+            <span class="label">Время</span>
+            <input class="field" type="time" bind:value={time} />
+          </div>
+        </div>
+
+        {#if pickMonth}
           <div class="block">
-            <span class="label">Возвраты</span>
-            <div class="links">
-              {#each ownRefunds as r (r.id)}
-                <button class="link-row" onclick={() => ui.openEdit(r)}>
-                  <span>{formatDateShort(r.date)} · {m.accountById.get(r.account)?.name ?? r.account}</span>
-                  <span class="num pos">{txnMoney(r)}</span>
+            <span class="label">За какой месяц</span>
+            <div class="chips">
+              {#each months as k (k)}
+                <button class="chip" class:on={chosenMonth === k} onclick={() => (period = k === ruleMonth ? '' : k)}>
+                  {formatMonth(k, k.slice(0, 4) !== date.slice(0, 4))}
                 </button>
               {/each}
             </div>
+            <span class="hint muted">В аналитике и на капитале операция считается в этом месяце. На счёте деньги — в день даты.</span>
           </div>
         {/if}
-      {:else if type === 'expense'}
-        <div class="flip-row">
-          <button class="chip" class:on={flip} onclick={() => (flip = !flip)}>
-            <Icon name="undo" size={16} /> Возврат
-          </button>
-          <span class="hint muted">
-            {flip && !link ? 'Деньги вернулись: кешбек, чья-то доля, продажа вещи. Возврат за одну покупку — кнопкой «Вернуть» в ней' : ''}
-          </span>
-        </div>
-        {#if isRefund && link}
+
+        {#if showMore}
           <div class="block">
-            <span class="label">Возврат за</span>
-            <div class="links">
-              <div class="link-row">
-                {#if purchase}
-                  <span class="link-main">
-                    <span class="link-title">{txnTitle(purchase)}</span>
-                    <span class="hint muted">{formatDateShort(purchase.date)} · {txnMoney(purchase)}</span>
-                  </span>
-                {:else}
-                  <span class="muted">Покупка не найдена: её удалили</span>
-                {/if}
-                <button class="unlink" onclick={() => (link = '')} aria-label="Отвязать от покупки"><Icon name="x" size={18} /></button>
+            <span class="label">С кем</span>
+            <input class="field" placeholder="Человек, магазин, работодатель" bind:value={counterparty} />
+          </div>
+          {#if visibleTags.length}
+            <div class="block">
+              <span class="label">Теги</span>
+              <div class="chips">
+                {#each visibleTags as t (t.id)}
+                  <button class="chip" class:on={tags.includes(t.id)} onclick={() => toggleTag(t.id)}>#{t.name}</button>
+                {/each}
               </div>
             </div>
-            {#if purchase && validDate && purchase.month !== date.slice(0, 7)}
-              <span class="hint muted">В аналитике считается за {formatMonth(purchase.month, purchase.month.slice(0, 4) !== date.slice(0, 4)).toLowerCase()} — месяц покупки. На счёте деньги — в день даты.</span>
-            {/if}
-          </div>
+          {/if}
+        {:else}
+          <button class="more" onclick={() => (showMore = true)}>С кем, теги <Icon name="down" size={16} /></button>
         {/if}
-      {:else if type === 'income' && flip}
-        <div class="flip-row">
-          <button class="chip on" onclick={() => (flip = false)}>Минус</button>
-        </div>
+
+        {#if txn?.pending}
+          <p class="muted small">Изменения этой операции ещё не отправлены.</p>
+        {/if}
       {/if}
+    </div>
+  {/if}
 
-      <div class="block" class:missing={tried && missing.account}>
-        <span class="label">{type === 'transfer' ? 'Откуда' : 'Счёт'}</span>
-        {@render accountChips(account, (id) => (account = id), type === 'transfer', null)}
-      </div>
-
-      {#if type === 'transfer'}
-        <div class="block" class:missing={tried && missing.toAccount}>
-          <span class="label">Куда</span>
-          {@render accountChips(toAccount, (id) => (toAccount = id), true, account)}
-        </div>
-        {#if !sameCurrency}
-          <div class="block" class:missing={tried && missing.toAmount}>
-            <span class="label">Зачислено, {toAcc ? currencySymbol(toAcc.currency) : ''}</span>
-            <input class="field num" inputmode="decimal" placeholder="0" bind:value={toAmountStr} />
-            {#if rateText}<span class="hint muted">Курс: {rateText}</span>{/if}
-          </div>
+  {#snippet footer()}
+    {#if !picking}
+      <div class="actions">
+        {#if txn}
+          <button class="btn danger" onclick={remove} aria-label="Удалить"><Icon name="trash" size={20} /></button>
         {/if}
-      {:else}
-        <div class="block" class:missing={tried && missing.category}>
-          <span class="label">Категория</span>
-          <button class="field picker-btn" onclick={() => (picking = true)}>
-            {#if category && m.categoryById.get(category)}
-              <span class="sw" style:background={colors.of(topCategory(m, category)?.id)}></span>
-              <span>{categoryLabel(m, category)}</span>
-            {:else}
-              <span class="muted">Выберите категорию</span>
-            {/if}
-            <span class="chev"><Icon name="right" size={18} /></span>
+        {#if txn?.type !== 'opening'}
+          <button class="btn primary wide" onclick={submit}>
+            <Icon name="check" size={20} />{txn ? 'Сохранить' : 'Добавить'}
           </button>
-        </div>
-      {/if}
-
-      <div class="block">
-        <span class="label">Описание</span>
-        <input class="field" placeholder="Что это было" bind:value={note} enterkeyhint="done" />
-      </div>
-
-      <div class="row2">
-        <div class="block" class:missing={tried && missing.date}>
-          <span class="label">Дата</span>
-          <input class="field" type="date" bind:value={date} />
-        </div>
-        <div class="block" class:missing={tried && missing.time}>
-          <span class="label">Время</span>
-          <input class="field" type="time" bind:value={time} />
-        </div>
-      </div>
-
-      {#if pickMonth}
-        <div class="block">
-          <span class="label">За какой месяц</span>
-          <div class="chips">
-            {#each months as k (k)}
-              <button class="chip" class:on={chosenMonth === k} onclick={() => (period = k === ruleMonth ? '' : k)}>
-                {formatMonth(k, k.slice(0, 4) !== date.slice(0, 4))}
-              </button>
-            {/each}
-          </div>
-          <span class="hint muted">В аналитике и на капитале операция считается в этом месяце. На счёте деньги — в день даты.</span>
-        </div>
-      {/if}
-
-      {#if showMore}
-        <div class="block">
-          <span class="label">С кем</span>
-          <input class="field" placeholder="Человек, магазин, работодатель" bind:value={counterparty} />
-        </div>
-        {#if visibleTags.length}
-          <div class="block">
-            <span class="label">Теги</span>
-            <div class="chips">
-              {#each visibleTags as t (t.id)}
-                <button class="chip" class:on={tags.includes(t.id)} onclick={() => toggleTag(t.id)}>#{t.name}</button>
-              {/each}
-            </div>
-          </div>
         {/if}
-      {:else}
-        <button class="more" onclick={() => (showMore = true)}>С кем, теги <Icon name="down" size={16} /></button>
-      {/if}
-
-      {#if txn?.pending}
-        <p class="muted small">Изменения этой операции ещё не отправлены.</p>
-      {/if}
+      </div>
     {/if}
-  </div>
-{/if}
+  {/snippet}
+</Sheet>
 
 <style>
+  .actions {
+    display: flex;
+    gap: 10px;
+  }
+  .actions .danger {
+    width: 56px;
+    padding: 0;
+  }
   .form {
     display: flex;
     flex-direction: column;
