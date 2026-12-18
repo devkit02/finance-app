@@ -1,5 +1,6 @@
 <script lang="ts">
   // Кнопка «+» справа внизу. Нажатие раскрывает над ней выбор: снизу вверх расход, доход, перевод.
+  // На экране счетов она сразу открывает создание счёта.
 
   import { router } from '../lib/router.svelte';
   import { app } from '../lib/store.svelte';
@@ -18,6 +19,13 @@
     void router.path;
     open = false;
   });
+
+  const onAccounts = $derived(router.path === '/');
+
+  function press() {
+    if (onAccounts) ui.newAccount = true;
+    else open = !open;
+  }
 
   function pick(t: NewType) {
     open = false;
@@ -44,8 +52,8 @@
   <button
     class="fab"
     class:open
-    onclick={() => (open = !open)}
-    aria-label={open ? 'Закрыть' : 'Новая операция'}
+    onclick={press}
+    aria-label={open ? 'Закрыть' : onAccounts ? 'Новый счёт' : 'Новая операция'}
     aria-expanded={open}
     disabled={!app.snapshot}>
     <Icon name="plus" size={28} stroke={2.4} />

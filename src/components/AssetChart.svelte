@@ -1,6 +1,6 @@
 <script lang="ts">
   // Графики имущества с общей шкалой месяцев: сверху стоимость целиком и сколько вложено,
-  // снизу потеря стоимости моей доли, списанная в этом месяце. Будущие месяцы бледнее.
+  // снизу потеря стоимости моей доли, списанная в этом месяце. Выгода — зелёная отметка под осью. Будущие месяцы бледнее.
 
   import { formatMoney, formatMonth } from '../lib/format';
 
@@ -9,6 +9,7 @@
     value,
     invested,
     losses,
+    gains,
     nowIndex,
     currency,
   }: {
@@ -16,13 +17,14 @@
     value: number[];
     invested: number[];
     losses: number[];
+    gains: number[];
     nowIndex: number;
     currency: string;
   } = $props();
 
   const W = 340;
   const H1 = 170;
-  const H2 = 96;
+  const H2 = 110;
   const PAD_L = 40;
   const PAD_R = 6;
   const PAD_T = 10;
@@ -41,7 +43,8 @@
   const s1 = $derived(niceScale(Math.max(...value, ...invested, 1) / 100, 3));
   const y1 = (c: number) => PAD_T + (H1 - PAD_T - PAD_B) * (1 - c / 100 / s1.top);
   const s2 = $derived(niceScale(Math.max(...losses, 1) / 100, 2));
-  const y2 = (c: number) => 6 + (H2 - 6 - PAD_B) * (1 - Math.max(0, c) / 100 / s2.top);
+  const GAIN_H = 14;
+  const y2 = (c: number) => 6 + (H2 - 6 - PAD_B - GAIN_H) * (1 - Math.max(0, c) / 100 / s2.top);
   const ticks = (s: { step: number; top: number }) => Array.from({ length: Math.round(s.top / s.step) + 1 }, (_, i) => i * s.step);
 
   const cut = $derived(Math.max(0, Math.min(len - 1, nowIndex)));
@@ -70,6 +73,9 @@
   <span><i class="sw s1"></i>Стоимость <strong class="num">{formatMoney(value[i], currency, { cents: 'never' })}</strong></span>
   <span><i class="sw s2"></i>Вложено <strong class="num">{formatMoney(invested[i], currency, { cents: 'never' })}</strong></span>
   <span><i class="sw s8"></i>Потеря <strong class="num">{formatMoney(-losses[i], currency, { cents: 'never' })}</strong></span>
+  {#if gains[i]}
+    <span><i class="sw gain"></i>Выгода <strong class="num">{formatMoney(gains[i], currency, { cents: 'never', plus: true })}</strong></span>
+  {/if}
 </div>
 
 <div bind:this={box} class="plots" onpointermove={move} onpointerdown={move} onpointerleave={() => (hover = null)} role="presentation">
@@ -107,6 +113,12 @@
           class:future={k > cut}
           class:on={hover === k}
           d="M{x(k) - bw / 2} {b}V{top + r}Q{x(k) - bw / 2} {top} {x(k) - bw / 2 + r} {top}H{x(k) + bw / 2 - r}Q{x(k) + bw / 2} {top} {x(k) + bw / 2} {top + r}V{b}Z" />
+      {/if}
+    {/each}
+    {#each gains as g, k (k)}
+      {#if g > 0}
+        {@const b = y2(0) + 4}
+        <path class="gain" class:future={k > cut} d="M{x(k)} {b}l5 9h-10z" />
       {/if}
     {/each}
     {#each years as { mo, i: k } (mo)}
@@ -204,6 +216,14 @@
   }
   .bar {
     fill: var(--s8);
+  }
+  .gain,
+  .sw.gain {
+    fill: var(--pos);
+    background: var(--pos);
+  }
+  .gain.future {
+    opacity: 0.4;
   }
   .bar.future {
     opacity: 0.4;

@@ -20,7 +20,10 @@ export interface AssetPlan {
   drop: number;
   /** Категория строк потери стоимости. */
   category: string;
-  shares: { date: string; share: number; note: string }[];
+  /** Все категории строк, которые ставит приложение: потери и выгода при смене доли. */
+  categories: Set<string>;
+  /** У смены доли может быть своя категория: например, выгода при выкупе — доход. */
+  shares: { date: string; share: number; category: string; note: string }[];
   estimates: { date: string; value: number; note: string }[];
 }
 
@@ -38,6 +41,7 @@ export type DerivedKind = 'buy' | 'drop' | 'month' | 'share';
 
 export interface DerivedRow {
   kind: DerivedKind;
+  category: string;
   date: string;
   time: string;
   amount: number;
@@ -52,13 +56,15 @@ export function assetPlan(m: Model, accountId: string): AssetPlan | null {
   const buy = ev.find((e) => e.event === 'buy');
   if (!buy || !buy.category) return null;
   const drop = ev.find((e) => e.event === 'drop');
+  const shares = ev.filter((e) => e.event === 'share').map((e) => ({ date: e.date, share: Number(e.value), category: e.category || buy.category, note: e.note }));
   return {
     account,
     buyDate: buy.date,
     price: parseCents(buy.value),
     drop: drop ? Number(drop.value) || 0 : 0,
     category: buy.category,
-    shares: ev.filter((e) => e.event === 'share').map((e) => ({ date: e.date, share: Number(e.value), note: e.note })),
+    categories: new Set([buy.category, ...shares.map((e) => e.category)]),
+    shares,
     estimates: ev.filter((e) => e.event === 'estimate').map((e) => ({ date: e.date, value: parseCents(e.value), note: e.note })),
   };
 }
@@ -93,7 +99,7 @@ export function shareAt(plan: AssetPlan, date: string, strict = false): number {
 }
 
 export function isDerived(plan: AssetPlan, t: Txn): boolean {
-  return t.account === plan.account.id && t.type === 'expense' && t.category === plan.category;
+  return t.account === plan.account.id && (t.type === 'expense' || t.type === 'income') && plan.categories.has(t.category);
 }
 
 /** Строки, которые двигают деньги на счёт имущества и с него: покупка, выкуп, продажа. */
@@ -134,6 +140,7 @@ export function derivedRows(m: Model, plan: AssetPlan, curve: AssetCurve): Deriv
     if (!amount) return;
     out.push({
       kind: atBuy ? 'buy' : 'share',
+      category: e.category,
       date: e.date,
       time: '23:58',
       amount,
@@ -148,6 +155,7 @@ export function derivedRows(m: Model, plan: AssetPlan, curve: AssetCurve): Deriv
   if (dropAmount) {
     out.push({
       kind: 'drop',
+      category: plan.category,
       date: plan.buyDate,
       time: '23:59',
       amount: dropAmount,
@@ -163,6 +171,7 @@ export function derivedRows(m: Model, plan: AssetPlan, curve: AssetCurve): Deriv
     if (!amount) continue;
     out.push({
       kind: 'month',
+      category: plan.category,
       date,
       time: '00:00',
       amount,
@@ -196,7 +205,7 @@ export function diffDerived(m: Model, plan: AssetPlan, want: DerivedRow[]): Deri
     const old = have.get(d.date + ' ' + d.time);
     if (old) {
       have.delete(d.date + ' ' + d.time);
-      if (old.amount !== d.amount || old.note !== d.note) changed++;
+      if (old.amount !== d.amount || old.note !== d.note || old.category !== d.category) changed++;
     } else added++;
     const id = old?.id ?? newTxnId((x) => m.txnById.has(x) || used.has(x));
     used.add(id);
@@ -204,10 +213,10 @@ export function diffDerived(m: Model, plan: AssetPlan, want: DerivedRow[]): Deri
       id,
       date: d.date,
       time: d.time,
-      type: 'expense',
+      type: m.categoryById.get(d.category)?.type ?? 'expense',
       account: plan.account.id,
       amount: centsToStr(d.amount),
-      category: plan.category,
+      category: d.category,
       to_account: '',
       to_amount: '',
       counterparty: old?.counterparty ?? '',

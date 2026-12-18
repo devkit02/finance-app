@@ -18,8 +18,10 @@ export type Op =
   | (OpBase & { kind: 'edit'; id: string; changes: Row })
   | (OpBase & { kind: 'delete'; id: string })
   | (OpBase & { kind: 'reorderAccounts'; order: string[] })
+  // Новый счёт и его начальный остаток одним коммитом.
+  | (OpBase & { kind: 'addAccount'; row: Row; opening?: Row })
   // Пересчёт имущества одним коммитом: строки потери стоимости заменяются целиком, оценка записывается в assets.csv.
-  | (OpBase & { kind: 'asset'; account: string; category: string; rows: Row[]; estimate?: Row });
+  | (OpBase & { kind: 'asset'; account: string; categories: string[]; rows: Row[]; estimate?: Row });
 
 export type ApplyResult =
   | { status: 'ok'; files: Files; changed: string[] }
@@ -107,6 +109,20 @@ export function applyOp(files: Files, op: Op): ApplyResult {
       }
       return finish(files, { ...files, [ACCOUNTS_PATH]: out });
     }
+    case 'addAccount': {
+      const text = files[ACCOUNTS_PATH];
+      if (!text) return { status: 'conflict', reason: 'нет accounts.csv' };
+      const t = table(ACCOUNTS_PATH, text);
+      if (t.rows.some((r) => r.values.id === op.row.id)) return { status: 'noop' };
+      // Новый счёт встаёт после последнего действующего, перед архивными.
+      const lastActive = [...t.rows].reverse().find((r) => r.values.status !== 'archived');
+      let cur: Files = { ...files, [ACCOUNTS_PATH]: insertLine(text, lastActive ? lastActive.end : t.bodyStart, rowLine(t.header, op.row)) };
+      if (op.opening) {
+        const r = applyOp(cur, { opId: op.opId, createdAt: op.createdAt, message: op.message, kind: 'add', row: op.opening });
+        if (r.status === 'ok') cur = r.files;
+      }
+      return finish(files, cur);
+    }
     case 'asset': {
       let cur = files;
       if (op.estimate) {
@@ -125,10 +141,12 @@ export function applyOp(files: Files, op: Op): ApplyResult {
         cur = { ...cur, [ASSETS_PATH]: out };
       }
       const keep = new Set(op.rows.map((r) => r.id));
+      // Ранние версии хранили одну категорию в поле category.
+      const cats = new Set(op.categories ?? [(op as unknown as { category: string }).category]);
       const stale: string[] = [];
       for (const path of txnPaths(cur)) {
         for (const { values: v } of table(path, cur[path]).rows) {
-          if (v.account === op.account && v.type === 'expense' && v.category === op.category && !keep.has(v.id)) stale.push(v.id);
+          if (v.account === op.account && (v.type === 'expense' || v.type === 'income') && cats.has(v.category) && !keep.has(v.id)) stale.push(v.id);
         }
       }
       const step = (sub: Op) => {
@@ -161,6 +179,7 @@ export function touchedIds(ops: Op[]): Set<string> {
     if (op.kind === 'add') s.add(op.row.id);
     else if (op.kind === 'edit') s.add(op.id);
     else if (op.kind === 'asset') for (const r of op.rows) s.add(r.id);
+    else if (op.kind === 'addAccount' && op.opening) s.add(op.opening.id);
   }
   return s;
 }

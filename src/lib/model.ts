@@ -30,9 +30,14 @@ export function txnPath(date: string): string {
 
 export type AccountKind = 'bank' | 'cash' | 'savings' | 'investment' | 'debt' | 'prepaid' | 'asset' | string;
 
-/** Счета, которые не входят во «Всего на счетах»: долги, оплаченное наперёд, имущество. */
+/** Свободные деньги: банк, наличные, конверты. Только они входят во «Всего на счетах». */
 export function isMoneyAccount(a: Account): boolean {
-  return a.kind !== 'debt' && a.kind !== 'prepaid' && a.kind !== 'asset';
+  return !isHolding(a) && a.kind !== 'debt' && a.kind !== 'prepaid';
+}
+
+/** Вложения и имущество: брокерский счёт и вещи. В капитал входят, во «Всего на счетах» — нет. */
+export function isHolding(a: Account): boolean {
+  return a.kind === 'investment' || a.kind === 'asset';
 }
 export type TxnType = 'expense' | 'income' | 'transfer' | 'opening';
 

@@ -58,13 +58,20 @@
       while (j < sorted.length && sorted[j].t.date.slice(0, 7) <= mo) acc += sorted[j++].delta;
       return acc;
     });
+    // Потери — столбики вверх, выгода (например, доля куплена дешевле рынка) — отдельной отметкой.
     const loss = new Map<string, number>();
-    for (const d of want) if (d.kind === 'drop' || d.kind === 'month') loss.set(d.date.slice(0, 7), (loss.get(d.date.slice(0, 7)) ?? 0) - d.amount);
+    const gain = new Map<string, number>();
+    for (const d of want) {
+      const k = d.date.slice(0, 7);
+      if (d.amount < 0) loss.set(k, (loss.get(k) ?? 0) - d.amount);
+      else gain.set(k, (gain.get(k) ?? 0) + d.amount);
+    }
     return {
       months,
       value: months.map((_, k) => Math.round(valueAt(curve, k))),
       invested,
       losses: months.map((mo) => loss.get(mo) ?? 0),
+      gains: months.map((mo) => gain.get(mo) ?? 0),
       nowIndex: nowN,
     };
   });
@@ -87,7 +94,7 @@
       createdAt: Date.now(),
       message: `${acc.name}: ${what}, строк потери стоимости: ${d.rows.length}`,
       account: id,
-      category: plan.category,
+      categories: [...plan.categories],
       rows: d.rows,
       estimate,
     });

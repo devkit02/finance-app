@@ -9,6 +9,7 @@ class UI {
   entry = $state<EntryState | null>(null);
   toast = $state<string | null>(null);
   menu = $state(false);
+  newAccount = $state(false);
   private timer: ReturnType<typeof setTimeout> | undefined;
 
   openNew(type: NewType = 'expense'): void {

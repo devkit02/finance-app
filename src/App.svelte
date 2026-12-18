@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { useRegisterSW } from 'virtual:pwa-register/svelte';
+  import AccountSheet from './components/AccountSheet.svelte';
   import AddButton from './components/AddButton.svelte';
   import Drawer from './components/Drawer.svelte';
   import EntrySheet from './components/EntrySheet.svelte';
@@ -74,6 +75,10 @@
     {#key ui.entry}
       <EntrySheet entry={ui.entry} />
     {/key}
+  {/if}
+
+  {#if ui.newAccount}
+    <AccountSheet />
   {/if}
 
   {#if ui.toast}

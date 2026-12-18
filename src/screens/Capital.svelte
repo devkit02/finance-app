@@ -5,7 +5,7 @@
   import LineChart from '../components/LineChart.svelte';
   import { netWorthSeries } from '../lib/analytics';
   import { formatMoney, localDate, shiftMonth } from '../lib/format';
-  import { isMoneyAccount, type Account } from '../lib/model';
+  import { isHolding, isMoneyAccount, type Account } from '../lib/model';
   import { rates } from '../lib/rates.svelte';
   import { router } from '../lib/router.svelte';
   import { app } from '../lib/store.svelte';
@@ -32,12 +32,13 @@
       for (const a of m.accounts) if (f(a)) s += conv(m.balances.get(a.id) ?? 0, a.currency);
       return s;
     };
-    const money = sum(isMoneyAccount);
-    const assets = sum((a) => a.kind === 'asset');
+    const money = sum((a) => isMoneyAccount(a) && !a.archived);
+    const archived = sum((a) => isMoneyAccount(a) && a.archived);
+    const holdings = sum(isHolding);
     const debts = sum((a) => a.kind === 'debt');
-    return { money, assets, debts, total: money + assets + debts };
+    return { money, archived, debts, total: money + archived + holdings + debts };
   });
-  const assetList = $derived(m.accounts.filter((a) => a.kind === 'asset' && !a.archived));
+  const holdingList = $derived(m.accounts.filter((a) => isHolding(a) && (!a.archived || m.balances.get(a.id))));
 
   const series = $derived.by(() => {
     if (!rates.data || !m.txns.length) return [];
@@ -66,8 +67,14 @@
         <span>Деньги на счетах</span>
         <span class="num">{formatMoney(groups.money, cur, { cents: 'never' })}</span>
       </a>
-      {#each assetList as a (a.id)}
-        <a class="row" href={router.href('/asset', { id: a.id })}>
+      {#if groups.archived}
+        <div class="row">
+          <span>На архивных счетах</span>
+          <span class="num">{formatMoney(groups.archived, cur, { cents: 'never' })}</span>
+        </div>
+      {/if}
+      {#each holdingList as a (a.id)}
+        <a class="row" href={a.kind === 'asset' ? router.href('/asset', { id: a.id }) : router.href('/ops', { account: a.id })}>
           <span>{a.name}</span>
           <span class="num">{formatMoney(conv(m.balances.get(a.id) ?? 0, a.currency), cur, { cents: 'never' })}</span>
         </a>

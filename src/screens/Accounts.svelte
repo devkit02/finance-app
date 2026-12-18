@@ -2,16 +2,16 @@
   import Header from '../components/Header.svelte';
   import Icon from '../components/Icon.svelte';
   import { formatMoney, localDate } from '../lib/format';
-  import { isMoneyAccount, type Account } from '../lib/model';
+  import { isHolding, isMoneyAccount, type Account } from '../lib/model';
   import { rates } from '../lib/rates.svelte';
   import { router } from '../lib/router.svelte';
   import { app } from '../lib/store.svelte';
 
   const m = $derived(app.model);
   const active = $derived(m.accounts.filter((a) => !a.archived));
-  // Оплаченное наперёд — уже не мои деньги, имущество — не деньги: оба отдельно и не входят в «Всего».
+  // «Всего» — только свободные деньги. Вложения и имущество, долги и оплаченное наперёд — отдельно.
   const regular = $derived(active.filter(isMoneyAccount));
-  const assets = $derived(active.filter((a) => a.kind === 'asset'));
+  const assets = $derived(active.filter(isHolding));
   const debts = $derived(active.filter((a) => a.kind === 'debt'));
   const prepaid = $derived(active.filter((a) => a.kind === 'prepaid'));
   const archived = $derived(m.accounts.filter((a) => a.archived));
@@ -173,7 +173,7 @@
     <p class="hint muted">Перетащите счета за ручку справа. Сверху — те, которыми пользуетесь чаще. Порядок сохранится в accounts.csv.</p>
     {@render reorderList(orderRegular, 'r')}
     {#if orderAssets.length}
-      <div class="section-title">Имущество</div>
+      <div class="section-title">Вложения и имущество</div>
       {@render reorderList(orderAssets, 'a')}
     {/if}
     {#if orderDebts.length}
@@ -195,11 +195,11 @@
       {#each regular as a (a.id)}{@render card(a)}{/each}
     </div>
     {#if assets.length}
-      <div class="section-title">Имущество</div>
+      <div class="section-title">Вложения и имущество</div>
       <div class="grid">
         {#each assets as a (a.id)}{@render card(a)}{/each}
       </div>
-      <p class="hint muted sub">Сколько стоит моя доля. Во «Всего» не входит, в капитал входит.</p>
+      <p class="hint muted sub">Не свободные деньги: брокерский счёт не для вывода, имущество — сколько стоит моя доля. Во «Всего» не входят, в капитал входят.</p>
     {/if}
     {#if debts.length}
       <div class="section-title">Долги</div>

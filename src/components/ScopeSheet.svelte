@@ -101,7 +101,7 @@
             <button class="chip ghost" onclick={() => (showArchived = true)}>Архивные · {archived.length}</button>
           {/if}
         </div>
-        <p class="hint muted">Выключенный счёт не входит ни в расходы и доходы, ни в капитал.</p>
+        <p class="hint muted">Выключенный счёт не входит в расходы и доходы.</p>
       </section>
 
       <section>
