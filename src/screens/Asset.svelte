@@ -31,7 +31,8 @@
 
   const want = $derived(plan && curve ? derivedRows(m, plan, curve) : []);
   const savedDiff = $derived(plan && saved && !app.outbox.some((o) => o.kind === 'asset') ? diffDerived(m, plan, derivedRows(m, plan, saved)) : null);
-  const stale = $derived(!!savedDiff && savedDiff.added + savedDiff.changed + savedDiff.removed > 0);
+  // Без оценки строки ещё не ставились: их запишет первая оценка.
+  const stale = $derived(!!saved?.estimate && !!savedDiff && savedDiff.added + savedDiff.changed + savedDiff.removed > 0);
 
   const own = $derived(plan ? ownRows(m, plan) : []);
   const nowN = $derived(plan ? monthIndex(plan, today) : 0);
@@ -116,8 +117,8 @@
         <span class="muted">Моя доля {Math.round(facts.share * 100)}% стоит</span>
         <span class="sum num">{money(facts.mine)}</span>
         <span class="muted">
-          вложено {money(facts.invested)}, потеряно
-          <span class="neg">{money(facts.lost)}</span>
+          вложено {money(facts.invested)},
+          {#if facts.lost >= 0}потеряно <span class="neg">{money(facts.lost)}</span>{:else}выгода <span class="pos">{money(-facts.lost)}</span>{/if}
         </span>
       </div>
     {/if}
