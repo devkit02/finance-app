@@ -1,6 +1,7 @@
 <script lang="ts">
   // Линия по месяцам с перекрестием: палец или курсор показывает значение ближайшей точки.
 
+  import { niceStep, tickLabel, ticksBetween } from '../lib/chart';
   import { formatMoney, formatMonth } from '../lib/format';
 
   let { points, currency }: { points: { month: string; value: number }[]; currency: string } = $props();
@@ -10,15 +11,12 @@
   const PAD_L = 44;
   const PAD_B = 22;
   const PAD_T = 14;
-  const compact = new Intl.NumberFormat('ru', { notation: 'compact', maximumFractionDigits: 1 });
 
   const range = $derived.by(() => {
     const vals = points.map((p) => p.value / 100);
     let lo = Math.min(0, ...vals);
     let hi = Math.max(1, ...vals);
-    const raw = (hi - lo) / 3;
-    const pow = 10 ** Math.floor(Math.log10(raw || 1));
-    const step = [1, 2, 2.5, 5, 10].map((k) => k * pow).find((s) => s >= raw) ?? raw;
+    const step = niceStep((hi - lo) / 3);
     lo = Math.floor(lo / step) * step;
     hi = Math.ceil(hi / step) * step;
     return { lo, hi, step };
@@ -30,9 +28,7 @@
 
   const line = $derived(points.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(p.value / 100).toFixed(1)}`).join(''));
   const area = $derived(points.length ? `${line}L${x(points.length - 1)} ${y(Math.max(range.lo, 0))}L${x(0)} ${y(Math.max(range.lo, 0))}Z` : '');
-  const ticks = $derived(
-    Array.from({ length: Math.round((range.hi - range.lo) / range.step) + 1 }, (_, i) => range.lo + i * range.step),
-  );
+  const ticks = $derived(ticksBetween(range.lo, range.hi, range.step));
 
   let hover = $state<number | null>(null);
   let svg = $state<SVGSVGElement>();
@@ -65,7 +61,7 @@
   onpointerleave={() => (hover = null)}>
   {#each ticks as t (t)}
     <line x1={PAD_L} x2={W} y1={y(t)} y2={y(t)} class={t === 0 ? 'base' : 'grid'} />
-    <text x={PAD_L - 6} y={y(t) + 4} class="tick" text-anchor="end">{compact.format(t)}</text>
+    <text x={PAD_L - 6} y={y(t) + 4} class="tick" text-anchor="end">{tickLabel(t)}</text>
   {/each}
   {#each yearMarks as { p, i } (p.month)}
     <text x={x(i)} y={H - 6} class="tick" text-anchor="middle">{p.month.slice(0, 4)}</text>

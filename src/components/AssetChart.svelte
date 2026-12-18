@@ -4,6 +4,7 @@
   // Если при покупке стоимость сразу упала, слева перед первым месяцем стоит точка с ценой покупки и обрыв вниз.
   // Шкала стоимости начинается не с нуля: так видны и обрыв при покупке, и наклон.
 
+  import { niceStep, tickLabel, ticksBetween } from '../lib/chart';
   import { formatMoney, formatMonth } from '../lib/format';
 
   let {
@@ -34,12 +35,9 @@
   const PAD_R = 6;
   const PAD_T = 10;
   const PAD_B = 20;
-  const compact = new Intl.NumberFormat('ru', { notation: 'compact', maximumFractionDigits: 1 });
 
   function niceScale(max: number, n = 3) {
-    const raw = max / n || 1;
-    const pow = 10 ** Math.floor(Math.log10(raw));
-    const step = [1, 2, 2.5, 5, 10].map((k) => k * pow).find((s) => s >= raw) ?? raw;
+    const step = niceStep(max / n || 1);
     return { step, top: Math.ceil(max / step) * step || step };
   }
 
@@ -59,12 +57,12 @@
     return { step, bottom, top: top > bottom ? top : bottom + step };
   });
   const y1 = (c: number) => PAD_T + (H1 - PAD_T - PAD_B) * (1 - (c / 100 - s1.bottom) / (s1.top - s1.bottom));
-  const ticks1 = $derived(Array.from({ length: Math.round((s1.top - s1.bottom) / s1.step) + 1 }, (_, i) => s1.bottom + i * s1.step));
+  const ticks1 = $derived(ticksBetween(s1.bottom, s1.top, s1.step));
   const dropPct = $derived(lead ? new Intl.NumberFormat('ru', { maximumFractionDigits: 1 }).format((1 - value[0] / price) * 100) : '');
   const s2 = $derived(niceScale(Math.max(...losses, 1) / 100, 2));
   const GAIN_H = 14;
   const y2 = (c: number) => 6 + (H2 - 6 - PAD_B - GAIN_H) * (1 - Math.max(0, c) / 100 / s2.top);
-  const ticks = (s: { step: number; top: number }) => Array.from({ length: Math.round(s.top / s.step) + 1 }, (_, i) => i * s.step);
+  const ticks = (s: { step: number; top: number }) => ticksBetween(0, s.top, s.step);
 
   const cut = $derived(Math.max(0, Math.min(len - 1, nowIndex)));
   function path(at: (i: number) => number, from: number, to: number): string {
@@ -107,7 +105,7 @@
   <svg viewBox="0 0 {W} {H1}" role="img" aria-label="Стоимость целиком и вложенные деньги по месяцам">
     {#each ticks1 as t (t)}
       <line x1={PAD_L} x2={W} y1={y1(t * 100)} y2={y1(t * 100)} class={t === s1.bottom ? 'base' : 'grid'} />
-      <text x={PAD_L - 6} y={y1(t * 100) + 4} class="tick" text-anchor="end">{compact.format(t)}</text>
+      <text x={PAD_L - 6} y={y1(t * 100) + 4} class="tick" text-anchor="end">{tickLabel(t)}</text>
     {/each}
     {#each years as { mo, i: k } (mo)}
       <text x={x(k)} y={H1 - 5} class="tick" text-anchor="middle">{mo.slice(0, 4)}</text>
@@ -130,7 +128,7 @@
   <svg viewBox="0 0 {W} {H2}" role="img" aria-label="Снижение стоимости моей доли по месяцам">
     {#each ticks(s2) as t (t)}
       <line x1={PAD_L} x2={W} y1={y2(t * 100)} y2={y2(t * 100)} class={t === 0 ? 'base' : 'grid'} />
-      <text x={PAD_L - 6} y={y2(t * 100) + 4} class="tick" text-anchor="end">{compact.format(t)}</text>
+      <text x={PAD_L - 6} y={y2(t * 100) + 4} class="tick" text-anchor="end">{tickLabel(t)}</text>
     {/each}
     {#each losses as v, k (k)}
       {#if v > 0}

@@ -2,6 +2,7 @@
   // Капитал по месяцам: факт сплошной линией, прогноз пунктиром от месяца сборки.
   // Палец или курсор показывает значения ближайшего месяца.
 
+  import { niceStep, tickLabel, ticksBetween } from '../lib/chart';
   import { formatMoney, formatMonth } from '../lib/format';
 
   let {
@@ -17,20 +18,17 @@
   const PAD_R = 6;
   const PAD_B = 22;
   const PAD_T = 10;
-  const compact = new Intl.NumberFormat('ru', { notation: 'compact', maximumFractionDigits: 1 });
 
   const range = $derived.by(() => {
     const vals = [...actual, ...plan].filter((v): v is number => v != null).map((v) => v / 100);
     let lo = Math.min(0, ...vals);
     let hi = Math.max(1, ...vals);
-    const raw = (hi - lo) / 4;
-    const pow = 10 ** Math.floor(Math.log10(raw || 1));
-    const step = [1, 2, 2.5, 5, 10].map((k) => k * pow).find((s) => s >= raw) ?? raw;
+    const step = niceStep((hi - lo) / 4);
     lo = Math.floor(lo / step) * step;
     hi = Math.ceil(hi / step) * step;
     return { lo, hi, step };
   });
-  const ticks = $derived(Array.from({ length: Math.round((range.hi - range.lo) / range.step) + 1 }, (_, i) => range.lo + i * range.step));
+  const ticks = $derived(ticksBetween(range.lo, range.hi, range.step));
 
   const plotH = H - PAD_B - PAD_T;
   const x = (i: number) => PAD_L + (months.length > 1 ? (i / (months.length - 1)) * (W - PAD_L - PAD_R) : 0);
@@ -85,7 +83,7 @@
   onpointerleave={() => (hover = null)}>
   {#each ticks as t (t)}
     <line x1={PAD_L} x2={W} y1={y(t * 100)} y2={y(t * 100)} class={t === 0 ? 'base' : 'grid'} />
-    <text x={PAD_L - 6} y={y(t * 100) + 4} class="tick" text-anchor="end">{compact.format(t)}</text>
+    <text x={PAD_L - 6} y={y(t * 100) + 4} class="tick" text-anchor="end">{tickLabel(t)}</text>
   {/each}
   {#each years as { mo, k } (mo)}
     <text x={x(k)} y={H - 6} class="tick" text-anchor="middle">{mo.slice(0, 4)}</text>

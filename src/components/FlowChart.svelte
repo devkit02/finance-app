@@ -7,6 +7,7 @@
   // Шкала месяцев та же, что у LineChart: столбики стоят под точками графика капитала.
 
   import type { MonthPoint } from '../lib/analytics';
+  import { niceStep, tickLabel, ticksBetween } from '../lib/chart';
   import { formatMoney, formatMonth } from '../lib/format';
 
   let { points, currency }: { points: MonthPoint[]; currency: string } = $props();
@@ -20,17 +21,13 @@
   const NET_TOP = BAR_TOP + BAR_H + 18;
   const NET_H = 66;
   const H = NET_TOP + NET_H + 22;
-  const compact = new Intl.NumberFormat('ru', { notation: 'compact', maximumFractionDigits: 1 });
 
   /** Круглые деления от min до max (в целых единицах валюты), примерно n шагов. */
   function niceScale(min: number, max: number, n: number) {
-    const raw = Math.max(1, max - min) / n;
-    const pow = 10 ** Math.floor(Math.log10(raw));
-    const step = [1, 2, 2.5, 5, 10].map((k) => k * pow).find((v) => v >= raw) ?? raw;
+    const step = niceStep(Math.max(1, max - min) / n);
     const top = Math.ceil(max / step) * step;
     const bottom = Math.floor(min / step) * step;
-    const ticks = Array.from({ length: Math.round((top - bottom) / step) + 1 }, (_, i) => bottom + i * step);
-    return { top, bottom, ticks };
+    return { top, bottom, ticks: ticksBetween(bottom, top, step) };
   }
 
   const net = $derived(points.map((p) => p.income - p.expense));
@@ -42,9 +39,7 @@
     const pad = Math.max(1, hi - lo) * 0.08;
     const bottom = lo < 0 ? lo - pad : 0;
     const top = hi > 0 ? hi + pad : 0;
-    const raw = Math.max(1, top - bottom) / 3;
-    const pow = 10 ** Math.floor(Math.log10(raw));
-    const step = [1, 2, 2.5, 5, 10].map((k) => k * pow).find((v) => v >= raw) ?? raw;
+    const step = niceStep(Math.max(1, top - bottom) / 3);
     const ticks: number[] = [];
     for (let t = Math.ceil(bottom / step) * step; t <= top; t += step) ticks.push(t);
     return { top: top === bottom ? top + 1 : top, bottom, ticks };
@@ -102,11 +97,11 @@
   onpointerleave={() => (hover = null)}>
   {#each bars.ticks as t (t)}
     <line x1={PAD_L} x2={W} y1={yBar(t * 100)} y2={yBar(t * 100)} class={t === 0 ? 'base' : 'grid'} />
-    <text x={PAD_L - 6} y={yBar(t * 100) + 4} class="tick" text-anchor="end">{compact.format(t)}</text>
+    <text x={PAD_L - 6} y={yBar(t * 100) + 4} class="tick" text-anchor="end">{tickLabel(t)}</text>
   {/each}
   {#each diff.ticks as t (t)}
     <line x1={PAD_L} x2={W} y1={yNet(t * 100)} y2={yNet(t * 100)} class={t === 0 ? 'base' : 'grid'} />
-    <text x={PAD_L - 6} y={yNet(t * 100) + 4} class="tick" text-anchor="end">{compact.format(t)}</text>
+    <text x={PAD_L - 6} y={yNet(t * 100) + 4} class="tick" text-anchor="end">{tickLabel(t)}</text>
   {/each}
   <text x={PAD_L + 2} y={NET_TOP - 6} class="tick">Разница</text>
   {#each yearMarks as { p, k } (p.month)}
