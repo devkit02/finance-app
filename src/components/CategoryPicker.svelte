@@ -9,8 +9,16 @@
     selected,
     onpick,
     onback,
-  }: { m: Model; type: 'expense' | 'income'; selected: string | null; onpick: (id: string) => void; onback: () => void } =
-    $props();
+    groups: pickGroups = false,
+  }: {
+    m: Model;
+    type: 'expense' | 'income';
+    selected: string | null;
+    onpick: (id: string) => void;
+    onback: () => void;
+    /** Можно выбрать и группу целиком (для фильтра). */
+    groups?: boolean;
+  } = $props();
 
   let q = $state('');
 
@@ -25,7 +33,7 @@
       const p = c.parentId ? m.categoryById.get(c.parentId) : undefined;
       return norm(`${c.name} ${p?.name ?? ''} ${c.rule}`).includes(query);
     };
-    const out: { title: string | null; color: string; items: Category[] }[] = [];
+    const out: { id: string | null; title: string | null; color: string; items: Category[] }[] = [];
     const singles: Category[] = [];
     for (const c of m.categories) {
       if (c.parentId || !visible(c)) continue;
@@ -34,9 +42,9 @@
         continue;
       }
       const items = c.children.map((id) => m.categoryById.get(id)!).filter((x) => x && visible(x) && isLeaf(x) && hit(x));
-      if (items.length) out.push({ title: c.name, color: colors.of(c.id), items });
+      if (items.length) out.push({ id: c.id, title: c.name, color: colors.of(c.id), items });
     }
-    if (singles.length) out.push({ title: out.length ? 'Другие' : null, color: '', items: singles });
+    if (singles.length) out.push({ id: null, title: out.length ? 'Другие' : null, color: '', items: singles });
     return out;
   });
 </script>
@@ -53,6 +61,9 @@
       </div>
     {/if}
     <div class="items">
+      {#if pickGroups && g.id}
+        <button class="item all" class:on={g.id === selected} onclick={() => onpick(g.id!)}>Вся группа</button>
+      {/if}
       {#each g.items as c (c.id)}
         <button class="item" class:on={c.id === selected} onclick={() => onpick(c.id)} title={c.rule}>
           {#if !c.parentId}<span class="sw" style:background={colors.of(topCategory(m, c.id)?.id)}></span>{/if}
@@ -112,6 +123,10 @@
     box-shadow: var(--shadow);
     font-size: 15px;
     text-align: left;
+  }
+  .item.all {
+    font-weight: 600;
+    color: var(--accent);
   }
   .item.on {
     background: var(--accent);

@@ -1,20 +1,20 @@
 <script lang="ts">
   // Форма операции. Счёт по умолчанию не выбирается: его всегда указывают явно.
-  // Поля, заполненные из текста, помечены звёздочкой; обязательные пустые подсвечены.
+  // После неудачной попытки сохранить обязательные пустые поля подсвечиваются.
 
   import { colors } from '../lib/colors.svelte';
   import type { Row } from '../lib/csv';
   import { describeRow } from '../lib/describe';
-  import { centsToInput, centsToStr, currencySymbol, parseUserAmount } from '../lib/format';
+  import { centsToInput, centsToStr, currencySymbol, localDate, localTime, parseUserAmount } from '../lib/format';
   import { categoryLabel, isLeaf, newTxnId, topCategory, type Account, type Txn } from '../lib/model';
-  import type { Draft } from '../lib/smart';
   import { app } from '../lib/store.svelte';
   import { ui } from '../lib/ui.svelte';
   import { untrack } from 'svelte';
   import CategoryPicker from './CategoryPicker.svelte';
   import Icon from './Icon.svelte';
+  import TypeMark from './TypeMark.svelte';
 
-  let { draft, txn, onpicking }: { draft?: Draft; txn?: Txn; onpicking?: (on: boolean) => void } = $props();
+  let { txn, onpicking }: { txn?: Txn; onpicking?: (on: boolean) => void } = $props();
 
   const m = $derived(app.model);
   type FType = 'expense' | 'income' | 'transfer';
@@ -35,28 +35,22 @@
         note: txn.note,
         counterparty: txn.counterparty,
         tags: [...txn.tags],
-        auto: new Set<string>(),
-        suggestions: [] as string[],
-        currency: null as string | null,
       };
     }
-    const d = draft!;
+    const now = new Date();
     return {
-      type: d.type as FType,
-      amount: d.amount != null ? centsToInput(d.amount) : '',
-      flip: d.refund,
-      account: d.account,
-      toAccount: d.toAccount,
-      toAmount: d.toAmount != null ? centsToInput(d.toAmount) : '',
-      category: d.category,
-      date: d.date,
-      time: d.time,
-      note: d.note,
+      type: 'expense' as FType,
+      amount: '',
+      flip: false,
+      account: null as string | null,
+      toAccount: null as string | null,
+      toAmount: '',
+      category: null as string | null,
+      date: localDate(now),
+      time: localTime(now),
+      note: '',
       counterparty: '',
       tags: [] as string[],
-      auto: d.auto,
-      suggestions: d.suggestions,
-      currency: d.currency,
     };
   });
 
@@ -72,8 +66,7 @@
   let note = $state(init.note);
   let counterparty = $state(init.counterparty);
   let tags = $state<string[]>(init.tags);
-  let auto = $state(new Set(init.auto));
-  let tried = $state(init.auto.size > 0);
+  let tried = $state(false);
   let picking = $state(false);
   let showMore = $state(!!(init.counterparty || init.tags.length));
 
@@ -197,16 +190,13 @@
   }
 
   const visibleTags = $derived(m.tags.filter((t) => !t.archived || tags.includes(t.id)));
-  const suggestions = $derived(
-    init.suggestions.filter((id) => id !== category && m.categoryById.get(id)?.type === type).slice(0, 3),
-  );
-
-  function untouch(field: string) {
-    if (auto.has(field)) {
-      auto.delete(field);
-      auto = new Set(auto);
-    }
-  }
+  const TYPES: [FType, string][] = [
+    ['expense', 'Расход'],
+    ['income', 'Доход'],
+    ['transfer', 'Перевод'],
+  ];
+  // Знак суммы: минус — деньги ушли, плюс — пришли.
+  const negative = $derived(type === 'expense' ? !flip : type === 'income' ? flip : true);
 
   export function save() {
     submit();
@@ -223,21 +213,13 @@
   <div class="chips">
     {#each accountsFor(forTransfer, current) as a (a.id)}
       {#if a.id !== exclude}
-        <button
-          class="chip"
-          class:on={a.id === current}
-          class:other={!!init.currency && a.currency !== init.currency && !forTransfer}
-          onclick={() => set(a.id)}>
+        <button class="chip" class:on={a.id === current} onclick={() => set(a.id)}>
           {a.name}
           <span class="sym">{currencySymbol(a.currency)}</span>
         </button>
       {/if}
     {/each}
   </div>
-{/snippet}
-
-{#snippet mark(field: string)}
-  {#if auto.has(field)}<span class="auto" title="Заполнено из текста"><Icon name="sparkle" size={13} /></span>{/if}
 {/snippet}
 
 {#if picking}
@@ -247,7 +229,6 @@
     selected={category}
     onpick={(id) => {
       category = id;
-      untouch('category');
       picking = false;
     }}
     onback={() => (picking = false)} />
@@ -257,22 +238,21 @@
       <p class="muted">Это начальный остаток счёта. Его можно удалить, а менять лучше прямо в файле.</p>
     {:else}
       <div class="seg" role="tablist">
-        {#each [['expense', 'Расход'], ['income', 'Доход'], ['transfer', 'Перевод']] as [k, label] (k)}
-          <button role="tab" aria-selected={type === k} class:on={type === k} onclick={() => setType(k as FType)}>{label}</button>
+        {#each TYPES as [k, label] (k)}
+          <button role="tab" aria-selected={type === k} class:on={type === k} class={k} onclick={() => setType(k)}>
+            <TypeMark type={k} size={24} muted={type !== k} />{label}
+          </button>
         {/each}
       </div>
 
-      <div class="amount-box" class:missing={tried && missing.amount} class:filled={auto.has('amount')}>
-        <span class="sign">{type === 'transfer' ? '' : (type === 'expense') !== flip ? '−' : '+'}</span>
-        <input
-          class="amount num"
-          inputmode="decimal"
-          placeholder="0"
-          bind:value={amountStr}
-          oninput={() => untouch('amount')}
-          aria-label="Сумма" />
-        <span class="cur">{acc ? currencySymbol(acc.currency) : init.currency ? currencySymbol(init.currency) : ''}</span>
-        {@render mark('amount')}
+      <div class="amount-box" class:missing={tried && missing.amount}>
+        {#if type === 'transfer'}
+          <span class="sign transfer"><Icon name="swap" size={26} stroke={2.4} /></span>
+        {:else}
+          <span class="sign" class:neg={negative} class:pos={!negative}>{negative ? '−' : '+'}</span>
+        {/if}
+        <input class="amount num" inputmode="decimal" placeholder="0" bind:value={amountStr} aria-label="Сумма" />
+        <span class="cur">{acc ? currencySymbol(acc.currency) : ''}</span>
       </div>
       {#if type === 'expense'}
         <div class="flip-row">
@@ -290,26 +270,26 @@
       {/if}
 
       <div class="block" class:missing={tried && missing.account}>
-        <span class="label">{type === 'transfer' ? 'Откуда' : 'Счёт'} {@render mark('account')}</span>
-        {@render accountChips(account, (id) => ((account = id), untouch('account')), type === 'transfer', null)}
+        <span class="label">{type === 'transfer' ? 'Откуда' : 'Счёт'}</span>
+        {@render accountChips(account, (id) => (account = id), type === 'transfer', null)}
       </div>
 
       {#if type === 'transfer'}
         <div class="block" class:missing={tried && missing.toAccount}>
-          <span class="label">Куда {@render mark('toAccount')}</span>
-          {@render accountChips(toAccount, (id) => ((toAccount = id), untouch('toAccount')), true, account)}
+          <span class="label">Куда</span>
+          {@render accountChips(toAccount, (id) => (toAccount = id), true, account)}
         </div>
         {#if !sameCurrency}
           <div class="block" class:missing={tried && missing.toAmount}>
-            <span class="label">Зачислено, {toAcc ? currencySymbol(toAcc.currency) : ''} {@render mark('toAmount')}</span>
+            <span class="label">Зачислено, {toAcc ? currencySymbol(toAcc.currency) : ''}</span>
             <input class="field num" inputmode="decimal" placeholder="0" bind:value={toAmountStr} />
             {#if rateText}<span class="hint muted">Курс: {rateText}</span>{/if}
           </div>
         {/if}
       {:else}
         <div class="block" class:missing={tried && missing.category}>
-          <span class="label">Категория {@render mark('category')}</span>
-          <button class="field picker-btn" class:filled={auto.has('category')} onclick={() => (picking = true)}>
+          <span class="label">Категория</span>
+          <button class="field picker-btn" onclick={() => (picking = true)}>
             {#if category && m.categoryById.get(category)}
               <span class="sw" style:background={colors.of(topCategory(m, category)?.id)}></span>
               <span>{categoryLabel(m, category)}</span>
@@ -318,25 +298,17 @@
             {/if}
             <span class="chev"><Icon name="right" size={18} /></span>
           </button>
-          {#if suggestions.length}
-            <div class="chips sugg">
-              <span class="muted small">Похоже на:</span>
-              {#each suggestions as id (id)}
-                <button class="chip" onclick={() => ((category = id), untouch('category'))}>{m.categoryById.get(id)?.name}</button>
-              {/each}
-            </div>
-          {/if}
         </div>
       {/if}
 
       <div class="block">
-        <span class="label">Описание {@render mark('note')}</span>
+        <span class="label">Описание</span>
         <input class="field" placeholder="Что это было" bind:value={note} enterkeyhint="done" />
       </div>
 
       <div class="row2">
         <div class="block" class:missing={tried && missing.date}>
-          <span class="label">Дата {@render mark('date')}</span>
+          <span class="label">Дата</span>
           <input class="field" type="date" bind:value={date} />
         </div>
         <div class="block" class:missing={tried && missing.time}>
@@ -385,7 +357,11 @@
     background: var(--surface-3);
   }
   .seg button {
-    height: 36px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    height: 42px;
     border-radius: 9px;
     font-weight: 600;
     font-size: 15px;
@@ -395,6 +371,15 @@
     background: var(--surface);
     color: var(--text);
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+  }
+  .seg button.on.expense {
+    color: var(--neg);
+  }
+  .seg button.on.income {
+    color: var(--pos);
+  }
+  .seg button.on.transfer {
+    color: var(--accent);
   }
   .amount-box {
     position: relative;
@@ -407,10 +392,22 @@
     border: 1.5px solid transparent;
   }
   .sign {
-    font-size: 34px;
-    font-weight: 600;
+    display: grid;
+    place-items: center;
+    font-size: 38px;
+    font-weight: 700;
+    line-height: 1;
     color: var(--text-2);
-    width: 20px;
+    min-width: 24px;
+  }
+  .sign.neg {
+    color: var(--neg);
+  }
+  .sign.pos {
+    color: var(--pos);
+  }
+  .sign.transfer {
+    color: var(--accent);
   }
   .amount {
     flex: 1;
@@ -427,11 +424,6 @@
     font-size: 28px;
     font-weight: 600;
     color: var(--text-2);
-  }
-  .amount-box .auto {
-    position: absolute;
-    top: 8px;
-    right: 10px;
   }
   .flip-row {
     display: flex;
@@ -463,13 +455,6 @@
     align-items: center;
     gap: 6px;
   }
-  .auto {
-    display: inline-grid;
-    color: var(--accent);
-  }
-  .filled {
-    background: color-mix(in srgb, var(--accent) 7%, var(--surface));
-  }
   .chips {
     display: flex;
     flex-wrap: wrap;
@@ -485,13 +470,6 @@
   }
   .sym {
     opacity: 0.6;
-  }
-  .chips .chip.other:not(.on) {
-    opacity: 0.45;
-  }
-  .sugg {
-    align-items: center;
-    margin-top: 8px;
   }
   .small {
     font-size: 13px;

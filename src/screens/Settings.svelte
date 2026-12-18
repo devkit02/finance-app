@@ -70,20 +70,6 @@
     Токен хранится только на этом устройстве. На iPhone приложение с экрана «Домой» хранит данные отдельно от Safari,
     поэтому токен вводится уже в нём.
   </p>
-  <details class="card help">
-    <summary>Как получить токен</summary>
-    <ol>
-      <li>
-        Откройте <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener"
-          >Fine-grained token <Icon name="external" size={13} /></a
-        >.
-      </li>
-      <li>Срок действия — какой удобно. Когда истечёт, приложение попросит новый.</li>
-      <li>Repository access → Only select repositories → репозиторий с данными.</li>
-      <li>Permissions → Repository permissions → Contents: Read and write.</li>
-      <li>Generate token, скопируйте и вставьте сюда.</li>
-    </ol>
-  </details>
 
   <div class="section-title">Синхронизация</div>
   <div class="card group">
@@ -185,26 +171,6 @@
   .note {
     font-size: 13px;
     margin: 8px 4px 0;
-  }
-  .help {
-    margin-top: 12px;
-    padding: 12px 16px;
-    font-size: 15px;
-  }
-  .help summary {
-    font-weight: 600;
-    color: var(--accent);
-    cursor: pointer;
-  }
-  .help ol {
-    margin: 10px 0 4px;
-    padding-left: 20px;
-  }
-  .help li {
-    margin: 6px 0;
-  }
-  .help a {
-    color: var(--accent);
   }
   .kv {
     display: flex;
