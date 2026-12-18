@@ -63,14 +63,12 @@
   // Прогноз — с конца месяца перед сборкой: последнего полного месяца, по которому он собран.
   const start = $derived(p ? shiftMonth(p.built.slice(0, 7), -1) : '');
   const endYear = $derived(p ? Number(p.built.slice(0, 4)) + 5 : 0);
-  const midYear = $derived(endYear - 2);
   const points = $derived.by(() => {
     if (!p || !rates.data) return [];
     const s = actual.find((a) => a.month === start);
     if (!s) return [];
     return project(p, tracks, conv, start, s.value, `${endYear}-12`, rateSet);
   });
-  const at = (month: string) => points.find((x) => x.month === month);
 
   const chart = $derived.by(() => {
     if (!points.length || !actual.length) return null;
@@ -84,7 +82,6 @@
       months,
       actual: months.map((k) => fact.get(k) ?? null),
       plan: months.map((k) => plan.get(k)?.value ?? null),
-      flat: months.map((k) => plan.get(k)?.flat ?? null),
     };
   });
 
@@ -198,13 +195,9 @@
     <div class="empty card"><h3>Не с чего начать</h3><p class="muted">Нет капитала на конец месяца перед сборкой прогноза.</p></div>
   {:else}
     {@const end = points[points.length - 1]}
-    {@const mid = at(`${midYear}-12`)}
     <div class="hero">
       <span class="muted">К концу {endYear} года</span>
       <span class="sum num">≈ {money(end.value)}</span>
-      <span class="muted small">
-        {mid ? `к концу ${midYear} — ${money(mid.value)} · ` : ''}без роста зарплаты — {money(end.flat)}
-      </span>
     </div>
 
     <div class="card knobs">
@@ -234,7 +227,7 @@
 
     {#if chart}
       <div class="card block">
-        <ProjectionChart months={chart.months} actual={chart.actual} plan={chart.plan} flat={chart.flat} currency={cur} />
+        <ProjectionChart months={chart.months} actual={chart.actual} plan={chart.plan} currency={cur} />
       </div>
     {/if}
 
@@ -247,7 +240,7 @@
         <span class="num" class:pos={month.save > 0} class:neg={month.save < 0}>{money(month.save, { plus: true })}</span>
       </div>
       {#each month.decline as d (d.name)}
-        <div class="row"><span>{d.name} дешевеет <span class="muted">· не деньги</span></span><span class="num">{money(-d.amount, { plus: true })}</span></div>
+        <div class="row"><span>{d.name} дешевеет</span><span class="num">{money(-d.amount, { plus: true })}</span></div>
       {/each}
       {#if month.decline.length}
         <div class="row strong">

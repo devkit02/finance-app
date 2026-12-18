@@ -117,8 +117,6 @@ export interface ProjPoint {
   month: string;
   /** Капитал по прогнозу на конец месяца. */
   value: number;
-  /** То же, если зарплата и другие доходы не растут. */
-  flat: number;
 }
 
 /**
@@ -136,9 +134,8 @@ export function project(
 ): ProjPoint[] {
   const assetsAt = (month: string) => tracks.reduce((s, t) => s + conv(assetValueAtEnd(t, month), t.plan.account.currency), 0);
   const assets0 = assetsAt(start);
-  const out: ProjPoint[] = [{ month: start, value: startValue, flat: startValue }];
+  const out: ProjPoint[] = [{ month: start, value: startValue }];
   let cash = startValue - assets0;
-  let flatCash = cash;
   const n = monthsBetween(start, end);
   for (let k = 1; k <= n; k++) {
     const month = shiftMonth(start, k);
@@ -146,12 +143,10 @@ export function project(
       if (!isDue(it, month)) continue;
       const v = conv(it.amount, it.currency);
       const sign = it.kind === 'income' ? 1 : -1;
-      const g = growthOf(it, r);
-      cash += sign * v * grown(g, k);
-      flatCash += sign * v * grown(it.kind === 'income' ? 0 : g, k);
+      cash += sign * v * grown(growthOf(it, r), k);
     }
     const assets = assetsAt(month);
-    out.push({ month, value: cash + assets, flat: flatCash + assets });
+    out.push({ month, value: cash + assets });
   }
   return out;
 }

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Капитал по месяцам: факт сплошной линией, прогноз пунктиром от месяца сборки, вариант без роста зарплаты — точками.
+  // Капитал по месяцам: факт сплошной линией, прогноз пунктиром от месяца сборки.
   // Палец или курсор показывает значения ближайшего месяца.
 
   import { formatMoney, formatMonth } from '../lib/format';
@@ -8,9 +8,8 @@
     months,
     actual,
     plan,
-    flat,
     currency,
-  }: { months: string[]; actual: (number | null)[]; plan: (number | null)[]; flat: (number | null)[]; currency: string } = $props();
+  }: { months: string[]; actual: (number | null)[]; plan: (number | null)[]; currency: string } = $props();
 
   const W = 340;
   const H = 200;
@@ -21,7 +20,7 @@
   const compact = new Intl.NumberFormat('ru', { notation: 'compact', maximumFractionDigits: 1 });
 
   const range = $derived.by(() => {
-    const vals = [...actual, ...plan, ...flat].filter((v): v is number => v != null).map((v) => v / 100);
+    const vals = [...actual, ...plan].filter((v): v is number => v != null).map((v) => v / 100);
     let lo = Math.min(0, ...vals);
     let hi = Math.max(1, ...vals);
     const raw = (hi - lo) / 4;
@@ -74,9 +73,6 @@
     <span class="muted when">{formatMonth(months[i])}</span>
     {#if actual[i] != null}<span><i class="sw fact"></i>Факт <strong class="num">{money(actual[i]!)}</strong></span>{/if}
     {#if plan[i] != null}<span><i class="sw plan"></i>Прогноз <strong class="num">{money(plan[i]!)}</strong></span>{/if}
-    {#if flat[i] != null && i > 0 && plan[i - 1] != null}
-      <span><i class="sw flat"></i>Без роста зарплаты <strong class="num">{money(flat[i]!)}</strong></span>
-    {/if}
   </div>
 {/if}
 <svg
@@ -94,16 +90,13 @@
   {#each years as { mo, k } (mo)}
     <text x={x(k)} y={H - 6} class="tick" text-anchor="middle">{mo.slice(0, 4)}</text>
   {/each}
-  <path d={path(flat)} class="flat" />
   <path d={path(plan)} class="plan" />
   <path d={path(actual)} class="fact" />
   {#if hover != null}
     <line x1={x(hover)} x2={x(hover)} y1={PAD_T} y2={H - PAD_B} class="cross" />
   {/if}
-  {#each [flat[i], plan[i], actual[i]] as v, n (n)}
-    {#if v != null && (n > 0 || (i > 0 && plan[i - 1] != null))}
-      <circle cx={x(i)} cy={y(v)} r={n === 2 ? 4.5 : 3.5} class="dot" class:muteddot={n === 0} />
-    {/if}
+  {#each [plan[i], actual[i]] as v, n (n)}
+    {#if v != null}<circle cx={x(i)} cy={y(v)} r={n === 1 ? 4.5 : 3.5} class="dot" />{/if}
   {/each}
 </svg>
 
@@ -131,9 +124,6 @@
   .sw.plan {
     border-top-style: dashed;
   }
-  .sw.flat {
-    border-top: 2px dotted var(--text-3);
-  }
   svg {
     width: 100%;
     height: auto;
@@ -152,8 +142,7 @@
     font-variant-numeric: tabular-nums;
   }
   .fact,
-  .plan,
-  .flat {
+  .plan {
     fill: none;
     stroke-linejoin: round;
     stroke-linecap: round;
@@ -167,11 +156,6 @@
     stroke-width: 2;
     stroke-dasharray: 5 4;
   }
-  .flat {
-    stroke: var(--text-3);
-    stroke-width: 1.5;
-    stroke-dasharray: 1.5 3.5;
-  }
   .cross {
     stroke: var(--axis);
   }
@@ -179,8 +163,5 @@
     fill: var(--s1);
     stroke: var(--surface);
     stroke-width: 2;
-  }
-  .muteddot {
-    fill: var(--text-3);
   }
 </style>
