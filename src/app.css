@@ -24,6 +24,9 @@
   --radius-sm: 12px;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
+  /* The tab bar: its tabs' height, and all of it above the bottom edge. */
+  --tabbar-h: 46px;
+  --tabbar: calc(var(--tabbar-h) + 10px + var(--safe-bottom));
 
   /* Категориальная палитра для графиков (проверена на различимость, в т.ч. при дальтонизме). */
   --s1: #257de0;

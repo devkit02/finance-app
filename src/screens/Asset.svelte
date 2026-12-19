@@ -146,7 +146,7 @@
   }
 </script>
 
-<Header title={acc?.name ?? 'Имущество'} />
+<Header title={acc?.name ?? 'Имущество'} back="#/capital" />
 
 <div class="page">
   {#if !app.snapshot}

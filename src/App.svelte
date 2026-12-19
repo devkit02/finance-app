@@ -3,8 +3,8 @@
   import { useRegisterSW } from 'virtual:pwa-register/svelte';
   import AccountSheet from './components/AccountSheet.svelte';
   import AddButton from './components/AddButton.svelte';
-  import Drawer from './components/Drawer.svelte';
   import Icon from './components/Icon.svelte';
+  import TabBar from './components/TabBar.svelte';
   import TxnForm from './components/TxnForm.svelte';
   import { trackViewport } from './lib/keyboard';
   import { rates } from './lib/rates.svelte';
@@ -79,10 +79,7 @@
   </main>
 
   <AddButton />
-
-  {#if ui.menu}
-    <Drawer />
-  {/if}
+  <TabBar />
 
   {#if ui.entry}
     {#key ui.entry}
@@ -109,8 +106,8 @@
 <style>
   .shell {
     min-height: 100dvh;
-    /* Место под кнопкой «+», чтобы она не закрывала последнюю строку. */
-    padding-bottom: calc(var(--safe-bottom) + 96px);
+    /* Room for the tab bar and the «+» button above it, so they don't cover the last row. */
+    padding-bottom: calc(var(--tabbar) + 84px);
   }
   .banner {
     display: flex;
@@ -129,7 +126,7 @@
   .toast {
     position: fixed;
     left: 50%;
-    bottom: calc(var(--safe-bottom) + 92px);
+    bottom: calc(var(--tabbar) + 84px);
     transform: translateX(-50%);
     z-index: 60;
     max-width: calc(100% - 32px);

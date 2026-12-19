@@ -147,6 +147,9 @@
     {#if app.snapshot}
       <button class="edit" onclick={() => (editing ? finishEdit() : startEdit())}>{editing ? 'Готово' : 'Порядок'}</button>
     {/if}
+    {#if !editing}
+      <a class="gear" href="#/settings" aria-label="Настройки"><Icon name="settings" size={22} /></a>
+    {/if}
   {/snippet}
 </Header>
 
@@ -217,6 +220,16 @@
     color: var(--accent);
     font-weight: 600;
     padding: 8px 4px;
+  }
+  .gear {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: var(--surface);
+    box-shadow: var(--shadow);
+    color: var(--accent);
   }
   .total {
     display: flex;

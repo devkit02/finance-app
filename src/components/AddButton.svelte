@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The «+» button at the bottom right. It opens a new expense right away, with the keyboard for the amount;
+  // The «+» button at the bottom right, above the tab bar. It opens a new expense right away, with the keyboard for the amount;
   // income and transfer are a switch at the top of the form. On the accounts screen it opens a new account.
 
   import { primeKeyboard } from '../lib/keyboard';
@@ -30,7 +30,7 @@
   .wrap {
     position: fixed;
     right: calc(16px + env(safe-area-inset-right, 0px));
-    bottom: calc(var(--safe-bottom) + 18px);
+    bottom: calc(var(--tabbar) + 14px);
     z-index: 31;
     display: flex;
     flex-direction: column;

@@ -4,10 +4,12 @@
 
   import Header from '../components/Header.svelte';
   import FlowChart from '../components/FlowChart.svelte';
+  import Icon from '../components/Icon.svelte';
   import LineChart from '../components/LineChart.svelte';
   import NoData from '../components/NoData.svelte';
   import { monthSeries, netWorthSeries } from '../lib/analytics';
   import { formatMoney, monthList } from '../lib/format';
+  import { readProjection } from '../lib/projection';
   import { accountRoute, accountValue, isHolding, isMoneyAccount, type Account, type Txn } from '../lib/model';
   import { rates } from '../lib/rates.svelte';
   import { router } from '../lib/router.svelte';
@@ -34,6 +36,13 @@
     return { money, debts, total: money + holdings + debts };
   });
   const holdingList = $derived(m.accounts.filter((a) => isHolding(a) && !a.archived));
+  const projection = $derived(readProjection(m, today));
+  // «до декабря 2029»: the month in the genitive, which Intl gives only next to a day.
+  const until = $derived.by(() => {
+    if (!projection) return '';
+    const [y, mo] = projection.until.split('-').map(Number);
+    return `до ${new Date(y, mo - 1, 1).toLocaleDateString('ru', { day: 'numeric', month: 'long' }).replace(/^\d+\s/, '')} ${y}`;
+  });
 
   const series = $derived.by(() => {
     if (!rates.data || !m.txns.length) return [];
@@ -78,6 +87,14 @@
       {/if}
     </div>
 
+    <a class="card forecast" href="#/projection">
+      <Icon name="forecast" size={22} />
+      <span class="ftext">
+        <span>Прогноз</span>
+        <span class="muted small">{until || 'не настроен'}</span>
+      </span>
+      <Icon name="right" size={18} />
+    </a>
 
     {#if series.length > 1}
       <div class="card block">
@@ -124,6 +141,29 @@
   }
   .block {
     padding: 14px 14px 12px;
+  }
+  .forecast {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 14px 12px 16px;
+    margin-bottom: 16px;
+    color: var(--text);
+    text-decoration: none;
+  }
+  .forecast > :global(svg:first-child) {
+    color: var(--accent);
+  }
+  .forecast > :global(svg:last-child) {
+    color: var(--text-3);
+  }
+  .ftext {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+  }
+  .small {
+    font-size: 13px;
   }
   .flows {
     margin-top: 12px;

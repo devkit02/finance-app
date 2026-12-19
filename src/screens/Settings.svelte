@@ -36,7 +36,7 @@
   const buildTime = new Date(__BUILD_TIME__).toLocaleString('ru', { dateStyle: 'medium', timeStyle: 'short' });
 </script>
 
-<Header title="Настройки" />
+<Header title="Настройки" back="#/accounts" />
 
 <div class="page">
   <div class="section-title">Репозиторий с данными</div>

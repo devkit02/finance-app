@@ -50,7 +50,7 @@
   }
 </script>
 
-<Header title={acc?.name ?? 'Инвестиции'} />
+<Header title={acc?.name ?? 'Инвестиции'} back="#/capital" />
 
 <div class="page">
   {#if !app.snapshot}

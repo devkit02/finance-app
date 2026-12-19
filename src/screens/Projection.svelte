@@ -175,7 +175,7 @@
   const factLabel = $derived(`${formatMonth(factMonths[0], false).toLowerCase()} – ${formatMonth(factMonths[1]).toLowerCase()}`);
 </script>
 
-<Header title="Прогноз" />
+<Header title="Прогноз" back="#/capital" />
 
 <div class="page">
   {#if !app.snapshot}

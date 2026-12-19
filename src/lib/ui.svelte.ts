@@ -7,7 +7,6 @@ export type EntryState = { kind: 'new'; type: FlowType } | { kind: 'edit'; txn: 
 class UI {
   entry = $state<EntryState | null>(null);
   toast = $state<string | null>(null);
-  menu = $state(false);
   newAccount = $state(false);
   private timer: ReturnType<typeof setTimeout> | undefined;
 
