@@ -4,9 +4,12 @@
 import { shiftMonth } from './format';
 import { isTaxCategory, type Budget, type Model, type Txn } from './model';
 
+const byCatCache = new WeakMap<Budget[], Map<string, Budget>>();
+
 /** The budget a category's spending counts towards: its own, else the nearest parent's. */
 export function budgetOf(m: Model, category: string): Budget | undefined {
-  const byCat = new Map(m.budgets.map((b) => [b.category, b]));
+  let byCat = byCatCache.get(m.budgets);
+  if (!byCat) byCatCache.set(m.budgets, (byCat = new Map(m.budgets.map((b) => [b.category, b]))));
   for (let c = m.categoryById.get(category); c; c = c.parentId ? m.categoryById.get(c.parentId) : undefined) {
     const b = byCat.get(c.id);
     if (b) return b;
@@ -56,4 +59,47 @@ export function spendByBudget(m: Model, val: Val, months: string[], skip: Set<st
 /** The last n full months before month, oldest first. */
 export function lastFullMonths(month: string, n: number): string[] {
   return Array.from({ length: n }, (_, k) => shiftMonth(month, k - n));
+}
+
+/**
+ * How spending builds up through a month, by bucket: for each day of a month of `days` days, the share of the
+ * month spent by its end, averaged over the given months (each stretched to `days`). Buckets come from pick;
+ * null skips a transaction. A bucket with nothing spent in those months is missing from the result.
+ */
+export function monthShapes(m: Model, val: Val, months: string[], days: number, pick: (t: Txn) => string | null): Map<string, number[]> {
+  const set = new Set(months);
+  // bucket → month → spent per day of that month
+  const raw = new Map<string, Map<string, number[]>>();
+  for (const t of m.atxns) {
+    if (t.type !== 'expense' || t.future || !set.has(t.month)) continue;
+    const key = pick(t);
+    if (key == null) continue;
+    const v = val(t);
+    if (v == null) continue;
+    let byMonth = raw.get(key);
+    if (!byMonth) raw.set(key, (byMonth = new Map()));
+    let daily = byMonth.get(t.month);
+    if (!daily) byMonth.set(t.month, (daily = new Array<number>(31).fill(0)));
+    daily[Number(t.adate.slice(8, 10)) - 1] -= v;
+  }
+  const out = new Map<string, number[]>();
+  for (const [key, byMonth] of raw) {
+    const sum = new Array<number>(days).fill(0);
+    let n = 0;
+    for (const [month, daily] of byMonth) {
+      const total = daily.reduce((s, v) => s + v, 0);
+      if (total <= 0) continue;
+      const len = new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0).getDate();
+      const cum: number[] = [];
+      let c = 0;
+      for (let d = 0; d < len; d++) cum.push((c += daily[d]));
+      for (let d = 0; d < days; d++) {
+        const dd = Math.min(len, Math.max(1, Math.round(((d + 1) * len) / days)));
+        sum[d] += Math.max(0, Math.min(1, cum[dd - 1] / total));
+      }
+      n++;
+    }
+    if (n) out.set(key, sum.map((v) => v / n));
+  }
+  return out;
 }
