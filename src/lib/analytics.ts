@@ -7,7 +7,7 @@
 
 import { monthRange, periodLabel } from './filter';
 import { addDays, dateFromIso, formatMonthShort, localDate, monthsBetween, shiftMonth } from './format';
-import { isLeaf, isTaxCategory, type Model, type Txn } from './model';
+import { accountValue, isLeaf, isTaxCategory, type Model, type Txn } from './model';
 
 // ---- Период: любые две даты включительно; пустые границы — всё время ----
 
@@ -171,7 +171,7 @@ export function averageBefore(m: Model, val: Val, month: string, n: number, filt
 }
 
 /** Капитал по месяцам: сумма балансов на конец месяца по курсу на 15-е число.
- *  Долги мне, вложения и имущество входят. Оплата на несколько месяцев уменьшает капитал в день оплаты.
+ *  Долги мне, вложения и имущество входят; брокерский счёт с оценкой — по оценке (accountValue). Оплата на несколько месяцев уменьшает капитал в день оплаты.
  *  Архивный счёт забыт после последней операции по нему: остаток, который на нём остался, не считается. */
 export function netWorthSeries(
   m: Model,
@@ -200,9 +200,9 @@ export function netWorthSeries(
     let sum = 0;
     for (const [id, cents] of bal) {
       const a = m.accountById.get(id);
-      if (!a || !cents || !include(id)) continue;
+      if (!a || (!cents && !m.estimates.has(id)) || !include(id)) continue;
       if (a.archived && (last.get(id) ?? '') <= end) continue;
-      sum += convert(cents, a.currency, month + '-15') ?? 0;
+      sum += accountValue(m, a, cents, end, (c, cur) => convert(c, cur, month + '-15')) ?? 0;
     }
     out.push({ month, value: sum });
   }

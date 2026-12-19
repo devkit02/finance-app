@@ -8,7 +8,7 @@
   import NoData from '../components/NoData.svelte';
   import { monthSeries, netWorthSeries } from '../lib/analytics';
   import { formatMoney, monthList } from '../lib/format';
-  import { isHolding, isMoneyAccount, type Account, type Txn } from '../lib/model';
+  import { accountRoute, accountValue, isHolding, isMoneyAccount, type Account, type Txn } from '../lib/model';
   import { rates } from '../lib/rates.svelte';
   import { router } from '../lib/router.svelte';
   import { app } from '../lib/store.svelte';
@@ -18,13 +18,14 @@
   const today = $derived(app.today);
   const thisMonth = $derived(today.slice(0, 7));
 
-  const conv = (cents: number, from: string) => rates.convert(cents, from, cur, today) ?? 0;
+  // An investment account with an estimate counts by it.
+  const worth = (a: Account) => accountValue(m, a, m.balances.get(a.id) ?? 0, today, (c, from) => rates.convert(c, from, cur, today)) ?? 0;
 
   const groups = $derived.by(() => {
     if (!rates.data) return null;
     const sum = (f: (a: Account) => boolean) => {
       let s = 0;
-      for (const a of m.accounts) if (f(a)) s += conv(m.balances.get(a.id) ?? 0, a.currency);
+      for (const a of m.accounts) if (f(a)) s += worth(a);
       return s;
     };
     const money = sum((a) => isMoneyAccount(a) && !a.archived);
@@ -63,9 +64,10 @@
         <span class="num">{formatMoney(groups.money, cur, { cents: 'never' })}</span>
       </a>
       {#each holdingList as a (a.id)}
-        <a class="row" href={a.kind === 'asset' ? router.href('/asset', { id: a.id }) : router.href('/ops', { account: a.id })}>
+        {@const r = accountRoute(a)}
+        <a class="row" href={router.href(r.path, r.params)}>
           <span>{a.name}</span>
-          <span class="num">{formatMoney(conv(m.balances.get(a.id) ?? 0, a.currency), cur, { cents: 'never' })}</span>
+          <span class="num">{formatMoney(worth(a), cur, { cents: 'never' })}</span>
         </a>
       {/each}
       {#if groups.debts}

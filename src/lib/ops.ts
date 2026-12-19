@@ -23,7 +23,9 @@ export type Op =
   // Новый счёт и его начальный остаток одним коммитом.
   | (OpBase & { kind: 'addAccount'; row: Row; opening?: Row })
   // Пересчёт имущества одним коммитом: строки потери стоимости заменяются целиком, оценка записывается в assets.csv.
-  | (OpBase & { kind: 'asset'; account: string; categories: string[]; rows: Row[]; estimate?: Row });
+  | (OpBase & { kind: 'asset'; account: string; categories: string[]; rows: Row[]; estimate?: Row })
+  // A market value estimate of an investment account: one row in assets.csv.
+  | (OpBase & { kind: 'estimate'; row: Row });
 
 /** Действие, каким его ставят в очередь: id и время очередь даёт сама. */
 export type NewOp = WithoutId<Op>;
@@ -65,6 +67,22 @@ function insertSorted(text: string, path: string, header: string[], row: Row): s
     }
   }
   return insertLine(text, offset, rowLine(t.header.length ? t.header : header, row));
+}
+
+/** Writes an estimate row into assets.csv: replaces one of the same account and day, else goes after the account's last earlier row. */
+function putEstimate(files: Files, e: Row): Files | null {
+  const text = files[ASSETS_PATH];
+  if (!text) return null;
+  const t = table(ASSETS_PATH, text);
+  const same = t.rows.find((r) => r.values.account === e.account && r.values.event === 'estimate' && r.values.date === e.date);
+  const line = rowLine(t.header, e);
+  let out: string;
+  if (same) out = replaceRange(text, same.start, same.end, line);
+  else {
+    const last = [...t.rows].reverse().find((r) => r.values.account === e.account && r.values.date <= e.date);
+    out = insertLine(text, last ? last.end : text.length, line);
+  }
+  return { ...files, [ASSETS_PATH]: out };
 }
 
 function finish(before: Files, after: Files): ApplyResult {
@@ -137,22 +155,16 @@ export function applyOp(files: Files, op: Op): ApplyResult {
       }
       return finish(files, cur);
     }
+    case 'estimate': {
+      const out = putEstimate(files, op.row);
+      return out ? finish(files, out) : { status: 'conflict', reason: 'нет assets.csv' };
+    }
     case 'asset': {
       let cur = files;
       if (op.estimate) {
-        const text = cur[ASSETS_PATH];
-        if (!text) return { status: 'conflict', reason: 'нет assets.csv' };
-        const t = table(ASSETS_PATH, text);
-        const e = op.estimate;
-        const same = t.rows.find((r) => r.values.account === e.account && r.values.event === 'estimate' && r.values.date === e.date);
-        const line = rowLine(t.header, e);
-        let out: string;
-        if (same) out = replaceRange(text, same.start, same.end, line);
-        else {
-          const last = [...t.rows].reverse().find((r) => r.values.account === e.account && r.values.date <= e.date);
-          out = insertLine(text, last ? last.end : text.length, line);
-        }
-        cur = { ...cur, [ASSETS_PATH]: out };
+        const out = putEstimate(cur, op.estimate);
+        if (!out) return { status: 'conflict', reason: 'нет assets.csv' };
+        cur = out;
       }
       const keep = new Set(op.rows.map((r) => r.id));
       // Ранние версии хранили одну категорию в поле category.

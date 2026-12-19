@@ -15,6 +15,7 @@
   import Analytics from './screens/Analytics.svelte';
   import Asset from './screens/Asset.svelte';
   import Capital from './screens/Capital.svelte';
+  import Invest from './screens/Invest.svelte';
   import Projection from './screens/Projection.svelte';
   import Settings from './screens/Settings.svelte';
   import Transactions from './screens/Transactions.svelte';
@@ -62,6 +63,10 @@
     {:else if router.path === '/asset'}
       {#key router.params.id}
         <Asset id={router.params.id ?? ''} />
+      {/key}
+    {:else if router.path === '/invest'}
+      {#key router.params.id}
+        <Invest id={router.params.id ?? ''} />
       {/key}
     {:else if router.path === '/settings'}
       <Settings />

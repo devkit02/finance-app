@@ -15,12 +15,14 @@
   }
 
   const assets = $derived(app.model.accounts.filter((a) => a.kind === 'asset' && !a.archived));
+  const investments = $derived(app.model.accounts.filter((a) => a.kind === 'investment' && !a.archived));
   const items = $derived<Item[]>([
     { href: '#/ops', path: '/ops', icon: 'list', label: 'Транзакции' },
     { href: '#/accounts', path: '/accounts', icon: 'wallet', label: 'Счета' },
     { href: '#/stats', path: '/stats', icon: 'pie', label: 'Аналитика' },
     { href: '#/capital', path: '/capital', icon: 'trend', label: 'Капитал' },
     { href: '#/projection', path: '/projection', icon: 'forecast', label: 'Прогноз' },
+    ...investments.map((a): Item => ({ href: router.href('/invest', { id: a.id }), path: '/invest', id: a.id, icon: 'trend', label: a.name })),
     ...assets.map((a): Item => ({ href: router.href('/asset', { id: a.id }), path: '/asset', id: a.id, icon: 'box', label: a.name })),
   ]);
   const isOn = (it: Item) => router.path === it.path && (!it.id || router.params.id === it.id);

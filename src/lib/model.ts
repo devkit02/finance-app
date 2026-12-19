@@ -43,6 +43,13 @@ export function isMoneyAccount(a: Account): boolean {
   return !isHolding(a) && a.kind !== 'debt';
 }
 
+/** The screen an account opens: its own for an asset or an investment account, else its transactions. */
+export function accountRoute(a: Account): { path: string; params: Record<string, string> } {
+  if (a.kind === 'asset') return { path: '/asset', params: { id: a.id } };
+  if (a.kind === 'investment') return { path: '/invest', params: { id: a.id } };
+  return { path: '/ops', params: { account: a.id } };
+}
+
 /** Вложения и имущество: брокерский счёт и вещи. В капитал входят, во «Всего на счетах» — нет. */
 export function isHolding(a: Account): boolean {
   return a.kind === 'investment' || a.kind === 'asset';
@@ -121,6 +128,15 @@ export interface Txn {
   seq: number;
 }
 
+/** A market value estimate of an investment account: an estimate row of assets.csv, usually in USD, with the
+ *  account balance at the end of that day, that is what had been put in by then. */
+export interface Estimate {
+  date: string;
+  value: number;
+  currency: string;
+  balance: number;
+}
+
 /** Строка assets.csv: событие, по которому считается стоимость имущества. */
 export interface AssetEvent {
   account: string;
@@ -154,6 +170,8 @@ export interface Model {
   balances: Map<string, number>;
   txnHeader: string[];
   assetEvents: AssetEvent[];
+  /** Market value estimates of investment accounts by account id, oldest first. */
+  estimates: Map<string, Estimate[]>;
   /** Самая ранняя дата для аналитики (adate): зарплата может относиться к месяцу раньше первой записи. */
   firstDate: string;
   /** Строки projection.csv как есть; разбирает их lib/projection. */
@@ -313,6 +331,24 @@ export function buildModel(files: Files, pendingIds: Set<string>, today: string)
     if (t.toAccount) balances.set(t.toAccount, (balances.get(t.toAccount) ?? 0) + t.toAmount);
   }
 
+  const estimates = new Map<string, Estimate[]>();
+  for (const a of accounts) {
+    if (a.kind !== 'investment') continue;
+    const list = assetEvents
+      .filter((e) => e.account === a.id && e.event === 'estimate' && e.value)
+      .sort((x, y) => (x.date < y.date ? -1 : x.date > y.date ? 1 : 0))
+      .map((e) => {
+        let balance = 0;
+        for (const t of txns) {
+          if (t.date > e.date) break;
+          if (t.account === a.id) balance += t.amount - t.fee;
+          if (t.toAccount === a.id) balance += t.toAmount;
+        }
+        return { date: e.date, value: parseCents(e.value), currency: e.currency || a.currency, balance };
+      });
+    if (list.length) estimates.set(a.id, list);
+  }
+
   return {
     accounts,
     accountById: new Map(accounts.map((a) => [a.id, a])),
@@ -327,12 +363,40 @@ export function buildModel(files: Files, pendingIds: Set<string>, today: string)
     balances,
     txnHeader,
     assetEvents,
+    estimates,
     firstDate,
     projectionRows: files[PROJECTION_PATH] ? table(PROJECTION_PATH, files[PROJECTION_PATH]).rows.map((r) => r.values) : [],
   };
 }
 
 export const FEE_CATEGORY = 'fees';
+
+/** The last estimate of an investment account on or before date. */
+export function lastEstimate(m: Model, id: string, date: string): Estimate | undefined {
+  const list = m.estimates.get(id);
+  if (!list) return undefined;
+  for (let k = list.length - 1; k >= 0; k--) if (list[k].date <= date) return list[k];
+  return undefined;
+}
+
+/**
+ * What an account is worth at date, given its balance then, converted by convert(cents, currency).
+ * An investment account with an estimate: the last estimate plus the money moved in or out after it.
+ * Any other account: its balance.
+ */
+export function accountValue(
+  m: Model,
+  a: Account,
+  balance: number,
+  date: string,
+  convert: (cents: number, currency: string) => number | null,
+): number | null {
+  const est = lastEstimate(m, a.id, date);
+  if (!est) return convert(balance, a.currency);
+  const v = convert(est.value, est.currency);
+  const moved = convert(balance - est.balance, a.currency);
+  return v == null || moved == null ? null : v + moved;
+}
 
 /** The fee of a transfer as an expense for analytics: same id, so a tap opens the transfer. */
 export function feePart(t: Txn): Txn {

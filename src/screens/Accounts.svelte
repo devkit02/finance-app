@@ -3,7 +3,7 @@
   import Icon from '../components/Icon.svelte';
   import NoData from '../components/NoData.svelte';
   import { formatMoney } from '../lib/format';
-  import { isHolding, isMoneyAccount, type Account } from '../lib/model';
+  import { accountRoute, accountValue, isHolding, isMoneyAccount, lastEstimate, type Account } from '../lib/model';
   import { rates } from '../lib/rates.svelte';
   import { router } from '../lib/router.svelte';
   import { app } from '../lib/store.svelte';
@@ -104,16 +104,19 @@
 
 {#snippet card(a: Account)}
   {@const bal = m.balances.get(a.id) ?? 0}
-  <a class="acc card" href={a.kind === 'asset' ? router.href('/asset', { id: a.id }) : router.href('/ops', { account: a.id })}>
+  {@const r = accountRoute(a)}
+  <!-- An investment account with an estimate shows what it is worth; the balance is what was put in. -->
+  {@const est = lastEstimate(m, a.id, app.today) && rates.data ? accountValue(m, a, bal, app.today, (c, from) => rates.convert(c, from, a.currency, app.today)) : null}
+  <a class="acc card" href={router.href(r.path, r.params)}>
     <div class="top">
       <span class="name">{a.name}</span>
       <span class="cur">{a.currency}</span>
     </div>
     <div class="kind">
-      {a.kind === 'debt' ? debtText(a, bal) : (KIND[a.kind] ?? a.kind)}
+      {a.kind === 'debt' ? debtText(a, bal) : est != null ? `оценка · вложено ${formatMoney(bal, a.currency, { cents: 'never' })}` : (KIND[a.kind] ?? a.kind)}
       {#if pendingAcc.has(a.id)}<span class="pend" title="Есть неотправленные изменения"><Icon name="clock" size={13} /></span>{/if}
     </div>
-    <div class="bal num" class:neg={bal < 0}>{formatMoney(a.kind === 'debt' ? Math.abs(bal) : bal, a.currency)}</div>
+    <div class="bal num" class:neg={bal < 0}>{est != null ? '≈ ' + formatMoney(est, a.currency, { cents: 'never' }) : formatMoney(a.kind === 'debt' ? Math.abs(bal) : bal, a.currency)}</div>
   </a>
 {/snippet}
 
