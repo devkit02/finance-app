@@ -37,7 +37,6 @@
     const parts: string[] = [];
     if ((t.note || purchase) && cat) parts.push(cat.name);
     if (!account) parts.push(acc ? `${acc.name} ${acc.currency}` : t.account);
-    if (t.counterparty) parts.push(t.counterparty);
     // A payment over several months, or one for another month: analytics counts it in those months.
     if (t.span > 1) parts.push('за ' + formatMonthSpan(t.month, t.span, true));
     else if (t.month !== t.date.slice(0, 7)) parts.push('за ' + formatMonth(t.month, t.month.slice(0, 4) !== t.date.slice(0, 4)).toLowerCase());

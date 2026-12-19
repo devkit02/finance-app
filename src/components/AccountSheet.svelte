@@ -68,7 +68,6 @@
           category: '',
           to_account: '',
           to_amount: '',
-          counterparty: '',
           note: 'Начальный остаток',
           tags: '',
         }

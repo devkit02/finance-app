@@ -19,7 +19,7 @@ export interface Filter {
   /** The absolute amount, as typed. */
   min: string;
   max: string;
-  /** A substring of the description or «С кем». */
+  /** A substring of the description. */
   q: string;
 }
 
@@ -104,7 +104,7 @@ export function matcher(m: Model, f: Filter): (t: Txn) => boolean {
     if (f.to && t.date > f.to) return false;
     if (f.categories.length && !f.categories.some((c) => inCategory(t.category, c))) return false;
     if (f.tags.length && !f.tags.some((x) => t.tags.includes(x))) return false;
-    if (q && !norm(t.note + ' ' + t.counterparty).includes(q)) return false;
+    if (q && !norm(t.note).includes(q)) return false;
     return sideOk(t.account, t.amount) || (!!t.toAccount && sideOk(t.toAccount, t.toAmount));
   };
 }

@@ -137,7 +137,7 @@
 
       <section>
         <span class="label">Описание</span>
-        <input class="field" type="search" placeholder="Слово из описания или «С кем»" bind:value={f.q} enterkeyhint="done" />
+        <input class="field" type="search" placeholder="Слово из описания" bind:value={f.q} enterkeyhint="done" />
       </section>
 
       {#if tags.length || archivedTags.length}

@@ -44,7 +44,6 @@
     date: localDate(now),
     time: localTime(now),
     note: '',
-    counterparty: '',
     tags: [] as string[],
     period: '',
     span: '',
@@ -64,7 +63,6 @@
         date: txn.date,
         time: txn.time,
         note: txn.note,
-        counterparty: txn.counterparty,
         tags: [...txn.tags],
         period: txn.row.period ?? '',
         span: txn.row.months ?? '',
@@ -100,7 +98,6 @@
   let date = $state(init.date);
   let time = $state(init.time);
   let note = $state(init.note);
-  let counterparty = $state(init.counterparty);
   let tags = $state<string[]>(init.tags);
   // The month the transaction is for; for a payment over several months, the first of them. Empty: by the payrollMonth rule;
   // written to the file only when it differs.
@@ -114,7 +111,7 @@
   // Which category the picker sets: -1 is the main one, otherwise an extra part.
   let pickFor = $state(-1);
   let parts = $state<{ amount: string; category: string | null }[]>([]);
-  let showMore = $state(!!(init.counterparty || init.tags.length));
+  let showMore = $state(init.tags.length > 0);
 
   const amount = $derived(parseUserAmount(amountStr));
   const validDate = $derived(/^\d{4}-\d{2}-\d{2}$/.test(date));
@@ -225,7 +222,6 @@
       date !== init.date ||
       time !== init.time ||
       note !== init.note ||
-      counterparty !== init.counterparty ||
       tags.join(';') !== init.tags.join(';') ||
       period !== init.period ||
       spanStr !== init.span ||
@@ -263,7 +259,6 @@
       to_account: type === 'transfer' ? toAccount! : '',
       to_amount: type === 'transfer' ? centsToStr(sameCurrency ? a : toAmount!) : '',
       fee: fee ? centsToStr(fee) : '',
-      counterparty: counterparty.trim(),
       note: note.trim(),
       tags: tags.join(';'),
       period: (pickMonth || spreadable) && period && period !== baseMonth ? period : '',
@@ -587,12 +582,8 @@
           <button class="more" onclick={() => (spreadOpen = true)}>За другой месяц или за несколько <Icon name="down" size={16} /></button>
         {/if}
 
-        {#if showMore}
-          <div class="block">
-            <span class="label">С кем</span>
-            <input class="field" placeholder="Человек, магазин, работодатель" bind:value={counterparty} />
-          </div>
-          {#if visibleTags.length}
+        {#if visibleTags.length}
+          {#if showMore}
             <div class="block">
               <span class="label">Теги</span>
               <div class="chips">
@@ -601,9 +592,9 @@
                 {/each}
               </div>
             </div>
+          {:else}
+            <button class="more" onclick={() => (showMore = true)}>Теги <Icon name="down" size={16} /></button>
           {/if}
-        {:else}
-          <button class="more" onclick={() => (showMore = true)}>С кем, теги <Icon name="down" size={16} /></button>
         {/if}
 
         {#if txn?.pending}

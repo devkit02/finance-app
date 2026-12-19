@@ -3,6 +3,7 @@
 
 import { openDB } from 'idb';
 import * as gh from './github';
+import { assetCatchUp } from './asset';
 import { localDate } from './format';
 import { buildModel, isDataPath, type Files } from './model';
 import { applyAll, applyOp, touchedIds, type NewOp, type Op } from './ops';
@@ -102,6 +103,7 @@ class AppState {
   configured = $derived(!!(this.settings.token && this.settings.owner && this.settings.repo && this.settings.branch));
 
   private again = false;
+  private caughtUp = new Set<string>();
   private lastAttempt = 0;
 
   async init(): Promise<void> {
@@ -161,6 +163,16 @@ class AppState {
         const head = await gh.getHead(this.conf);
         if (head !== this.snapshot?.commit || this.snapshot?.dataFiles !== DATA_FILES) await this.pull(head);
         while (this.outbox.length) await this.pushOne(this.outbox[0]);
+        // A new month has begun: the asset loss of value rows for it, written once the data is fresh.
+        // Once a day per account at most, so a write that changes nothing can't loop.
+        for (const op of assetCatchUp(this.model, this.today)) {
+          const key = `${op.kind === 'asset' ? op.account : ''} ${this.today}`;
+          if (this.caughtUp.has(key)) continue;
+          this.caughtUp.add(key);
+          this.outbox = [...this.outbox, { ...op, opId: crypto.randomUUID(), createdAt: Date.now() }];
+          await idbSet('outbox', this.outbox);
+          this.again = true;
+        }
       } while (this.again);
       this.error = null;
       this.lastSync = Date.now();

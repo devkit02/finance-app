@@ -6,10 +6,13 @@
 // that the month of the last estimate comes out at the estimated amount. The app writes the loss of value
 // as expenses from the asset account: at purchase, on the 1st of every month and when the share changes. After each
 // such row the account balance equals share × value. These rows are recalculated from the estimate, not edited by hand.
+// Rows are written only up to today: the row for a new month is added by the app itself once the month has begun
+// (assetCatchUp), so there are no planned rows in the transactions.
 
 import type { Row } from './csv';
 import { centsToStr, dateFromIso, formatMoney, formatMonth, parseCents, shiftMonth } from './format';
 import { newTxnId, type Account, type Model, type Txn } from './model';
+import type { NewOp } from './ops';
 
 export interface AssetPlan {
   account: Account;
@@ -34,7 +37,7 @@ export interface AssetCurve {
   v1: number;
   /** Monthly value multiplier; null when there is no estimate. */
   q: number | null;
-  /** The last month up to which rows are written in advance. */
+  /** The last month of the value curve shown ahead on the asset screen: the end of the year after the estimate. */
   horizon: string;
   estimate: { date: string; value: number } | null;
 }
@@ -116,8 +119,8 @@ export function ownRows(m: Model, plan: AssetPlan): { t: Txn; delta: number }[] 
 const pct = (s: number) => `${Math.round(s * 1000) / 10}%`;
 const days = (a: string, b: string) => Math.abs(dateFromIso(a).getTime() - dateFromIso(b).getTime());
 
-/** Which loss of value rows should exist for this curve. */
-export function derivedRows(m: Model, plan: AssetPlan, curve: AssetCurve): DerivedRow[] {
+/** Which loss of value rows should exist for this curve, up to the curve's horizon or, with until, to that date. */
+export function derivedRows(m: Model, plan: AssetPlan, curve: AssetCurve, until?: string): DerivedRow[] {
   const cur = plan.account.currency;
   const money = (c: number) => formatMoney(c, cur);
   const out: DerivedRow[] = [];
@@ -181,7 +184,7 @@ export function derivedRows(m: Model, plan: AssetPlan, curve: AssetCurve): Deriv
       note: `Потеря стоимости за ${formatMonth(shiftMonth(buyMonth, n - 1)).toLowerCase()}, доля ${pct(s)}`,
     });
   }
-  return out.sort((a, b) => (a.date + a.time < b.date + b.time ? -1 : 1));
+  return out.filter((d) => !until || d.date <= until).sort((a, b) => (a.date + a.time < b.date + b.time ? -1 : 1));
 }
 
 export interface DerivedDiff {
@@ -223,7 +226,6 @@ export function diffDerived(m: Model, plan: AssetPlan, want: DerivedRow[]): Deri
       category: d.category,
       to_account: '',
       to_amount: '',
-      counterparty: old?.counterparty ?? '',
       note: d.note,
       tags,
     };
@@ -231,4 +233,31 @@ export function diffDerived(m: Model, plan: AssetPlan, want: DerivedRow[]): Deri
   });
   removed += have.size;
   return { rows, added, changed, removed };
+}
+
+/**
+ * The rows that became due since the last write: on the 1st of a month, the loss of value for the month before.
+ * Only when adding them is all that is missing; a recalculation that would change or remove rows is left to
+ * the asset screen, where it is shown and confirmed.
+ */
+export function assetCatchUp(m: Model, today: string): NewOp[] {
+  const out: NewOp[] = [];
+  for (const account of m.accounts) {
+    if (account.kind !== 'asset' || account.archived) continue;
+    const plan = assetPlan(m, account.id);
+    if (!plan) continue;
+    const curve = assetCurve(plan);
+    if (!curve.estimate) continue;
+    const d = diffDerived(m, plan, derivedRows(m, plan, curve, today));
+    if (!d.added || d.changed || d.removed) continue;
+    const notes = d.rows.filter((r) => !m.txnById.has(r.id)).map((r) => r.note.charAt(0).toLowerCase() + r.note.slice(1));
+    out.push({
+      kind: 'asset',
+      message: `${account.name}: ${notes.join('; ')}`,
+      account: account.id,
+      categories: [...plan.categories],
+      rows: d.rows,
+    });
+  }
+  return out;
 }

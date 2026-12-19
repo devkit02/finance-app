@@ -15,7 +15,7 @@ export const BUDGETS_PATH = 'budgets.csv';
 export const TXN_DIR = 'transactions/';
 export const TXN_COLUMNS = [
   'id', 'date', 'time', 'type', 'account', 'amount', 'category',
-  'to_account', 'to_amount', 'fee', 'counterparty', 'note', 'tags', 'period', 'months', 'refund_of',
+  'to_account', 'to_amount', 'fee', 'note', 'tags', 'period', 'months', 'refund_of',
 ];
 
 export function isDataPath(path: string): boolean {
@@ -109,7 +109,6 @@ export interface Txn {
   /** Transfers only: the fee in the account's currency, ≥ 0. Taken from the account on top of amount and counted
    *  as an expense in category. */
   fee: number;
-  counterparty: string;
   note: string;
   tags: string[];
   /** Id of the purchase this refunds (the refund_of column); empty when it is not a refund for a particular purchase. */
@@ -284,7 +283,6 @@ export function buildModel(files: Files, pendingIds: Set<string>, today: string)
         toAccount: r.to_account,
         toAmount: parseCents(r.to_amount),
         fee: r.type === 'transfer' ? Math.abs(parseCents(r.fee ?? '')) : 0,
-        counterparty: r.counterparty,
         note: r.note,
         tags: r.tags ? r.tags.split(';').filter(Boolean) : [],
         refundOf: r.refund_of ?? '',

@@ -33,7 +33,9 @@
   const curve = $derived(plan && dirty && typed && !tooEarly ? assetCurve(plan, { date: today, value: typed }) : saved);
 
   const want = $derived(plan && curve ? derivedRows(m, plan, curve) : []);
-  const savedDiff = $derived(plan && saved && !app.outbox.some((o) => o.kind === 'asset') ? diffDerived(m, plan, derivedRows(m, plan, saved)) : null);
+  const savedDiff = $derived(
+    plan && saved && !app.outbox.some((o) => o.kind === 'asset') ? diffDerived(m, plan, derivedRows(m, plan, saved, today)) : null,
+  );
   // Without an estimate no rows were written yet: the first estimate writes them.
   const stale = $derived(!!saved?.estimate && !!savedDiff && savedDiff.added + savedDiff.changed + savedDiff.removed > 0);
 
@@ -124,7 +126,7 @@
     if (!plan || !acc) return;
     const c = useTyped ? curve : saved;
     if (!c) return;
-    const d = diffDerived(m, plan, derivedRows(m, plan, c));
+    const d = diffDerived(m, plan, derivedRows(m, plan, c, today));
     const estimate =
       useTyped && typed ? { account: id, date: today, event: 'estimate', value: centsToStr(typed), category: '', note: '' } : undefined;
     const what = estimate ? `оценка ${formatMoney(typed!, cur)} на ${today}` : 'пересчёт';
@@ -212,7 +214,7 @@
       {:else if dirty && facts}
         <p class="sub">
           {#if facts.next}{formatDateShort(facts.next.date)} спишется {money(-facts.next.amount)}.{/if}
-          Все месяцы с покупки до конца {curve?.horizon.slice(0, 4)} года пересчитаются.
+          Все месяцы с покупки по сегодня пересчитаются.
         </p>
         <div class="btns">
           <button class="btn" onclick={cancel}>Отмена</button>
@@ -220,7 +222,8 @@
         </div>
       {:else if saved?.estimate}
         <p class="sub muted">
-          Оценка {formatDateShort(saved.estimate.date)}. По ней пересчитаны все месяцы с покупки, строки стоят до конца {saved.horizon.slice(0, 4)} года.
+          Оценка {formatDateShort(saved.estimate.date)}. По ней пересчитаны все месяцы с покупки. Строку за новый месяц
+          приложение добавляет само первого числа, когда синхронизируется.
         </p>
       {:else}
         <p class="sub muted">Оценки ещё нет. Введите, за сколько можно продать сейчас.</p>
