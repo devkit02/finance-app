@@ -1,14 +1,16 @@
 <script lang="ts">
-  // Ввод и правка операции в выезжающем листе. Новая открывается с типом, выбранным на кнопке «+»,
-  // тип меняется переключателем сверху. Счёт по умолчанию не выбирается: его всегда указывают явно.
+  // Entering and editing a transaction in a sheet. A new one opens as an expense with the keyboard for the amount,
+  // the type is switched at the top. No account is preselected: it is always chosen explicitly.
+  // Closing a form with unsaved input asks first.
   // После неудачной попытки сохранить обязательные пустые поля подсвечиваются.
   // Возврат за покупку открывается из неё кнопкой «Вернуть»: счёт, категория, теги и остаток суммы — из покупки.
   // Расход можно отнести к другому месяцу или разделить на несколько: колонки period и months.
 
-  import { untrack } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { colors } from '../lib/colors.svelte';
   import type { Row } from '../lib/csv';
   import { describeRow } from '../lib/describe';
+  import { focusAmount } from '../lib/keyboard';
   import { centsToInput, centsToStr, currencySymbol, formatDateShort, formatMoney, formatMonth, formatMonthSpan, localDate, localTime, parseUserAmount, shiftMonth } from '../lib/format';
   import { categoryLabel, isLeaf, isPayroll, newTxnId, payrollMonth, refundedByCurrency, spanOf, topCategory, type Account, type FlowType, type Txn } from '../lib/model';
   import { app } from '../lib/store.svelte';
@@ -179,6 +181,34 @@
   });
   const valid = $derived(!Object.values(missing).some(Boolean));
 
+  // Something was typed or picked that isn't saved yet.
+  const dirty = $derived(
+    type !== init.type ||
+      amountStr !== init.amount ||
+      flip !== init.flip ||
+      account !== init.account ||
+      toAccount !== init.toAccount ||
+      toAmountStr !== init.toAmount ||
+      category !== init.category ||
+      date !== init.date ||
+      time !== init.time ||
+      note !== init.note ||
+      counterparty !== init.counterparty ||
+      tags.join(';') !== init.tags.join(';') ||
+      period !== init.period ||
+      spanStr !== init.span ||
+      link !== init.link,
+  );
+  const mayClose = () => !dirty || confirm('Закрыть без сохранения? Введённое пропадёт.');
+
+  let amountEl = $state<HTMLInputElement>();
+  onMount(() => {
+    if (entry.kind !== 'new') return;
+    // After the sheet has slid up: focusing a field still below the screen would make iOS scroll to it.
+    const t = setTimeout(() => focusAmount(amountEl, (typed) => (amountStr = typed)), 280);
+    return () => clearTimeout(t);
+  });
+
   const rateText = $derived.by(() => {
     if (type !== 'transfer' || sameCurrency || !amount || !toAmount || !acc || !toAcc) return '';
     const r = toAmount / amount;
@@ -278,7 +308,7 @@
   </div>
 {/snippet}
 
-<Sheet title={txn ? 'Транзакция' : refundFor ? 'Возврат' : 'Новая транзакция'} onclose={() => ui.close()} view={picking}>
+<Sheet title={txn ? 'Транзакция' : refundFor ? 'Возврат' : 'Новая транзакция'} onclose={() => ui.close()} view={picking} guard={mayClose}>
   {#if picking}
     <CategoryPicker
       {m}
@@ -308,7 +338,7 @@
           {:else}
             <span class="sign" class:neg={negative} class:pos={!negative}>{negative ? '−' : '+'}</span>
           {/if}
-          <input class="amount num" inputmode="decimal" placeholder="0" bind:value={amountStr} aria-label="Сумма" />
+          <input class="amount num" inputmode="decimal" placeholder="0" bind:value={amountStr} bind:this={amountEl} aria-label="Сумма" />
           <span class="cur">{acc ? currencySymbol(acc.currency) : ''}</span>
         </div>
         {#if isPurchase && txn}

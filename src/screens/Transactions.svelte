@@ -136,11 +136,6 @@
         <button class="chip reset" onclick={() => router.go('/ops')}>Сбросить</button>
       {/if}
     </div>
-  {:else if app.snapshot}
-    <button class="open-filter" onclick={() => (filterOpen = true)}>
-      <Icon name="filter" size={18} />
-      <span>Фильтр: счёт, категория, сумма, даты…</span>
-    </button>
   {/if}
 
   {#if summary}
@@ -212,18 +207,6 @@
   .note {
     font-size: 13px;
     margin-top: 4px;
-  }
-  .open-filter {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    width: 100%;
-    height: 44px;
-    padding: 0 12px;
-    border-radius: 12px;
-    background: var(--surface-3);
-    color: var(--text-2);
-    text-align: left;
   }
   .summary {
     display: flex;

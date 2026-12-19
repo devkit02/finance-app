@@ -6,6 +6,7 @@
   import Drawer from './components/Drawer.svelte';
   import Icon from './components/Icon.svelte';
   import TxnForm from './components/TxnForm.svelte';
+  import { trackViewport } from './lib/keyboard';
   import { rates } from './lib/rates.svelte';
   import { router } from './lib/router.svelte';
   import { app } from './lib/store.svelte';
@@ -30,6 +31,7 @@
   onMount(() => {
     app.init();
     rates.load();
+    return trackViewport();
   });
 
   $effect(() => {
