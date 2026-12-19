@@ -1,5 +1,5 @@
-// Курсы НБУ по дням: файл rates.json собирается при деплое (scripts/fetch-rates.mjs).
-// Пересчёт идёт через гривну по курсу дня операции.
+// NBU rates by day: rates.json is built at deploy (scripts/fetch-rates.mjs).
+// Conversion goes through the hryvnia at the rate of the transaction's day.
 
 interface RatesFile {
   start: string;
@@ -29,7 +29,7 @@ class Rates {
     return Math.round((Date.UTC(y, m - 1, dd) - Date.UTC(sy, sm - 1, sd)) / 86_400_000);
   }
 
-  /** Гривен за единицу валюты на дату; null — курса нет. */
+  /** Hryvnias per unit of the currency on a date; null when there is no rate. */
   private uahPer(currency: string, date: string): number | null {
     if (currency === 'UAH') return 1;
     const series = this.data?.rates[currency];
@@ -40,7 +40,7 @@ class Rates {
     return null;
   }
 
-  /** Пересчитать копейки из одной валюты в другую по курсу даты. */
+  /** Convert cents from one currency to another at the date's rate. */
   convert(cents: number, from: string, to: string, date: string): number | null {
     if (from === to) return cents;
     const a = this.uahPer(from, date);

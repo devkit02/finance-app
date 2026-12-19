@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Фильтр операций. Правится копия, к списку применяется кнопкой «Показать».
+  // The transactions filter. A copy is edited and applied to the list with the «Показать» button.
 
   import { untrack } from 'svelte';
   import { colors } from '../lib/colors.svelte';

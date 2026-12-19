@@ -23,7 +23,7 @@
 
   const { needRefresh, updateServiceWorker } = useRegisterSW({
     onRegisteredSW(_url, reg) {
-      // Проверять новую версию раз в час и при возвращении в приложение.
+      // Check for a new version once an hour and on returning to the app.
       if (!reg) return;
       setInterval(() => reg.update(), 60 * 60 * 1000);
       document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && reg.update());

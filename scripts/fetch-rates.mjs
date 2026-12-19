@@ -1,6 +1,6 @@
-// Официальные курсы НБУ (гривен за единицу валюты) по дням, для пересчёта сумм в аналитике.
-// Запускается при сборке на GitHub Actions; результат — public/rates.json, в репозиторий не кладётся.
-// У API НБУ нет CORS, поэтому браузер не может спросить его сам.
+// Official NBU rates (hryvnias per unit of currency) by day, for converting amounts in analytics.
+// Runs at build on GitHub Actions; the result is public/rates.json, not committed to the repository.
+// The NBU API has no CORS, so the browser can't ask it directly.
 import { writeFileSync } from 'node:fs';
 
 const START = '2021-01-01';

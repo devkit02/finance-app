@@ -1,5 +1,5 @@
-// Цвета верхних категорий: восемь цветов палитры получают категории с самыми большими тратами
-// за всё время, остальные — серый. Цвет закреплён за категорией, а не за местом в рейтинге месяца.
+// Top category colours: the eight palette colours go to the categories with the most spending
+// of all time, the rest are grey. A colour sticks to its category, not to a place in a month's ranking.
 
 import { topCategory } from './model';
 import { rates } from './rates.svelte';

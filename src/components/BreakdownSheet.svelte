@@ -1,7 +1,7 @@
 <script lang="ts">
-  // Из чего сложилась сумма категории в аналитике: те же части, что посчитаны в ней.
-  // Оплата на несколько месяцев — своей частью за месяц, возврат — в месяце покупки, сумма — в валюте показа.
-  // Нажатие на строку открывает настоящую транзакцию.
+  // What a category's amount in analytics is made of: the same parts that analytics counted.
+  // A payment over several months appears as its part for the month, a refund in the purchase's month, amounts in the display currency.
+  // Tapping a row opens the real transaction.
 
   import type { Val } from '../lib/analytics';
   import { formatDateShort, formatMoney, formatMonth, monthsBetween } from '../lib/format';
@@ -24,10 +24,10 @@
     m: Model;
     title: string;
     period: string;
-    /** Части из Model.atxns, которые аналитика посчитала в категории за период. */
+    /** Parts from Model.atxns that analytics counted in the category for the period. */
     txns: Txn[];
     val: Val;
-    /** −1 у расходов: потраченное показывается плюсом, как в аналитике. */
+    /** −1 for expenses: spending is shown positive, as in analytics. */
     sign: 1 | -1;
     currency: string;
     onall: () => void;

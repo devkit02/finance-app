@@ -1,11 +1,11 @@
-// Имущество — счёт с kind=asset. Его баланс показывает, сколько стоит моя доля.
-// Деньги на покупку приходят на него переводами. Стоимость задают события из assets.csv:
-// цена при покупке, потеря при покупке, доли во времени и оценки.
+// An asset is an account with kind=asset. Its balance shows what my share is worth.
+// Money for the purchase comes to it by transfers. Its value is set by events in assets.csv:
+// price at purchase, loss at purchase, shares over time and estimates.
 //
-// Стоимость падает ступенькой первого числа каждого месяца на один и тот же процент. Процент подобран так,
-// чтобы к месяцу последней оценки получилась оценённая сумма. Потерю стоимости приложение записывает
-// расходами со счёта имущества: при покупке, первого числа каждого месяца и при смене доли. После каждой
-// такой строки баланс счёта равен доле × стоимости. Эти строки пересчитываются по оценке, руками их не правят.
+// The value drops in a step on the 1st of every month by the same percentage. The percentage is fitted so
+// that the month of the last estimate comes out at the estimated amount. The app writes the loss of value
+// as expenses from the asset account: at purchase, on the 1st of every month and when the share changes. After each
+// such row the account balance equals share × value. These rows are recalculated from the estimate, not edited by hand.
 
 import type { Row } from './csv';
 import { centsToStr, dateFromIso, formatMoney, formatMonth, parseCents, shiftMonth } from './format';
@@ -14,27 +14,27 @@ import { newTxnId, type Account, type Model, type Txn } from './model';
 export interface AssetPlan {
   account: Account;
   buyDate: string;
-  /** Цена целиком при покупке, в копейках валюты счёта. */
+  /** The whole price at purchase, in cents of the account currency. */
   price: number;
-  /** Часть цены, потерянная сразу при покупке: 0.05 — это 5%. */
+  /** The part of the price lost right at purchase: 0.05 is 5%. */
   drop: number;
-  /** Категория строк потери стоимости. */
+  /** Category of the loss of value rows. */
   category: string;
-  /** Все категории строк, которые ставит приложение: потери и выгода при смене доли. */
+  /** All categories of the rows the app writes: losses, and gains when the share changes. */
   categories: Set<string>;
   /** Tags of the rows the app writes (the buy event's tags column). */
   tags: string[];
-  /** У смены доли может быть своя категория: например, выгода при выкупе — доход. */
+  /** A share change can have its own category: e.g. the gain on a buyout is income. */
   shares: { date: string; share: number; category: string; note: string }[];
   estimates: { date: string; value: number; note: string }[];
 }
 
 export interface AssetCurve {
-  /** Стоимость сразу после покупки, с учётом потери при покупке. */
+  /** Value right after purchase, after the loss at purchase. */
   v1: number;
-  /** Множитель стоимости за месяц, null — оценки нет. */
+  /** Monthly value multiplier; null when there is no estimate. */
   q: number | null;
-  /** Последний месяц, до которого строки ставятся заранее. */
+  /** The last month up to which rows are written in advance. */
   horizon: string;
   estimate: { date: string; value: number } | null;
 }
@@ -50,7 +50,7 @@ export interface DerivedRow {
   note: string;
 }
 
-/** Описание имущества из assets.csv. null, если покупки там нет. */
+/** The asset as described in assets.csv. null if there is no purchase there. */
 export function assetPlan(m: Model, accountId: string): AssetPlan | null {
   const account = m.accountById.get(accountId);
   if (!account) return null;
@@ -78,7 +78,7 @@ export function monthIndex(plan: AssetPlan, date: string): number {
   return (y - y0) * 12 + (mm - m0);
 }
 
-/** Кривая стоимости по оценке. Без override берётся последняя оценка из файла. */
+/** The value curve by the estimate. Without override, the last estimate in the file. */
 export function assetCurve(plan: AssetPlan, override?: { date: string; value: number }): AssetCurve {
   const v1 = plan.price * (1 - plan.drop);
   const last = plan.estimates[plan.estimates.length - 1];
@@ -89,12 +89,12 @@ export function assetCurve(plan: AssetPlan, override?: { date: string; value: nu
   return { v1, q, horizon, estimate: est };
 }
 
-/** Стоимость целиком после n-го первого числа от покупки, в копейках (дробное). */
+/** The whole value after the n-th 1st of the month since purchase, in cents (fractional). */
 export function valueAt(curve: AssetCurve, n: number): number {
   return n <= 0 || curve.q === null ? curve.v1 : curve.v1 * curve.q ** n;
 }
 
-/** Доля на дату: до событий этого дня (strict) или после них. */
+/** The share on a date: before that day's events (strict) or after them. */
 export function shareAt(plan: AssetPlan, date: string, strict = false): number {
   let s = 0;
   for (const e of plan.shares) if (strict ? e.date < date : e.date <= date) s = e.share;
@@ -105,7 +105,7 @@ export function isDerived(plan: AssetPlan, t: Txn): boolean {
   return t.account === plan.account.id && (t.type === 'expense' || t.type === 'income') && plan.categories.has(t.category);
 }
 
-/** Строки, которые двигают деньги на счёт имущества и с него: покупка, выкуп, продажа. */
+/** Rows that move money to and from the asset account: purchase, buyout, sale. */
 export function ownRows(m: Model, plan: AssetPlan): { t: Txn; delta: number }[] {
   const id = plan.account.id;
   return m.txns
@@ -116,14 +116,14 @@ export function ownRows(m: Model, plan: AssetPlan): { t: Txn; delta: number }[] 
 const pct = (s: number) => `${Math.round(s * 1000) / 10}%`;
 const days = (a: string, b: string) => Math.abs(dateFromIso(a).getTime() - dateFromIso(b).getTime());
 
-/** Какие строки потери стоимости должны стоять при этой кривой. */
+/** Which loss of value rows should exist for this curve. */
 export function derivedRows(m: Model, plan: AssetPlan, curve: AssetCurve): DerivedRow[] {
   const cur = plan.account.currency;
   const money = (c: number) => formatMoney(c, cur);
   const out: DerivedRow[] = [];
   const buyMonth = plan.buyDate.slice(0, 7);
 
-  // Деньги, пришедшие на счёт, относятся к ближайшему по дате событию доли: покупке или выкупу.
+  // Money that came to the account belongs to the share event closest by date: the purchase or a buyout.
   const own = ownRows(m, plan);
   const paid = plan.shares.map(() => 0);
   for (const { t, delta } of own) {
@@ -191,7 +191,7 @@ export interface DerivedDiff {
   removed: number;
 }
 
-/** Сравнить нужные строки с теми, что лежат в данных. Совпавшие по дате и времени сохраняют свой id. */
+/** Compare the needed rows with those in the data. Rows matching by date and time keep their id. */
 export function diffDerived(m: Model, plan: AssetPlan, want: DerivedRow[]): DerivedDiff {
   const have = new Map<string, Txn>();
   let removed = 0;

@@ -19,7 +19,7 @@
   const top = $derived(topCategory(m, t.category));
   const isTransfer = $derived(t.type === 'transfer');
 
-  // Возврат без описания называется по покупке, за которую он.
+  // A refund without a description is named after its purchase.
   const purchase = $derived(t.refundOf && t.amount > 0 ? m.txnById.get(t.refundOf) : undefined);
   // A transfer's category is the category of its fee, not a name for it.
   const title = $derived(
@@ -38,7 +38,7 @@
     if ((t.note || purchase) && cat) parts.push(cat.name);
     if (!account) parts.push(acc ? `${acc.name} ${acc.currency}` : t.account);
     if (t.counterparty) parts.push(t.counterparty);
-    // Оплата на несколько месяцев и операция за другой месяц: в аналитике они стоят в этих месяцах.
+    // A payment over several months, or one for another month: analytics counts it in those months.
     if (t.span > 1) parts.push('за ' + formatMonthSpan(t.month, t.span, true));
     else if (t.month !== t.date.slice(0, 7)) parts.push('за ' + formatMonth(t.month, t.month.slice(0, 4) !== t.date.slice(0, 4)).toLowerCase());
     if (m.refunds.has(t.id)) {
@@ -48,7 +48,7 @@
     return parts.join(' · ');
   });
 
-  // Сумма с точки зрения выбранного счёта (для перевода — ушло или пришло).
+  // The amount as the selected account sees it (for a transfer: went out or came in).
   const shown = $derived.by(() => {
     if (isTransfer && account === t.toAccount) return { v: t.toAmount, cur: toAcc?.currency ?? '' };
     // From the sending account the fee went too.
@@ -58,7 +58,7 @@
     isTransfer && !account ? 'muted' : shown.v > 0 && t.type !== 'opening' ? 'pos' : '',
   );
   const color = $derived(colors.of(top?.id));
-  // Иконка категории, а если у неё нет — родительской. Без иконки — первая буква родительской категории.
+  // The category's icon, else its parent's. Without an icon, the first letter of the parent category.
   const icon = $derived.by(() => {
     for (let c = cat; c; c = c.parentId ? m.categoryById.get(c.parentId) : undefined) {
       const svg = c.icon ? categoryIconSvg(c.icon) : '';

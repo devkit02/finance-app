@@ -1,28 +1,28 @@
-// Расчёты для аналитики. Суммы уже пересчитаны в валюту показа функцией val.
-// Расходы — строки expense (возвраты уменьшают траты категории), доходы — income.
-// Налоги (isTaxCategory) — не траты: они вычитаются из доходов, доходы показываются чистыми.
-// Период выбирает операции по adate: зарплата и налоги — в месяце, за который они (Txn.month).
-// Операции берутся из Model.atxns: оплата на несколько месяцев там уже разбита на части по месяцам.
-// Переводы и начальные остатки в доходы и расходы не входят.
+// Analytics calculations. Amounts are already converted to the display currency by val.
+// Expenses are expense rows (refunds lower a category's spending), income is income rows.
+// Taxes (isTaxCategory) are not spending: they are subtracted from income, which is shown net.
+// A period picks transactions by adate: salary and taxes fall in the month they are for (Txn.month).
+// Transactions come from Model.atxns, where a payment over several months is already split into monthly parts.
+// Transfers and opening balances are neither income nor expenses.
 
 import { monthRange, periodLabel } from './filter';
 import { addDays, dateFromIso, formatMonthShort, localDate, monthsBetween, shiftMonth } from './format';
 import { accountValue, isLeaf, isTaxCategory, type Model, type Txn } from './model';
 
-// ---- Период: любые две даты включительно; пустые границы — всё время ----
+// ---- Period: any two dates, inclusive; empty bounds mean all time ----
 
-/** Разница в днях: b − a. */
+/** Difference in days: b − a. */
 export function dayDiff(a: string, b: string): number {
   return Math.round((dateFromIso(b).getTime() - dateFromIso(a).getTime()) / 86_400_000);
 }
 
-/** Сколько целых месяцев в периоде, если он начинается первого числа и кончается последним днём месяца. */
+/** How many whole months the period has, if it starts on the 1st and ends on a month's last day. */
 export function wholeMonths(from: string, to: string): number | null {
   if (!from || !to || from.slice(8) !== '01' || monthRange(to.slice(0, 7)).to !== to) return null;
   return monthsBetween(from.slice(0, 7), to.slice(0, 7)) + 1;
 }
 
-/** Соседний период той же длины: целыми месяцами, если период из целых месяцев, иначе днями. */
+/** The neighbouring period of the same length: in whole months if the period is whole months, else in days. */
 export function shiftRange(from: string, to: string, dir: 1 | -1): { from: string; to: string } {
   const n = wholeMonths(from, to);
   if (n) return { from: shiftMonth(from.slice(0, 7), dir * n) + '-01', to: monthRange(shiftMonth(to.slice(0, 7), dir * n)).to };
@@ -41,7 +41,7 @@ export function rangeLabel(from: string, to: string): string {
   return periodLabel(from, to);
 }
 
-/** Готовые периоды. 3, 6 и 12 месяцев — целые месяцы до текущего: неполный месяц не занижает среднее. */
+/** Preset periods. 3, 6 and 12 months are whole months before the current one: an unfinished month doesn't drag the average down. */
 export function rangePresets(): { label: string; from: string; to: string }[] {
   const today = localDate();
   const month = today.slice(0, 7);
@@ -62,13 +62,13 @@ export function rangePresets(): { label: string; from: string; to: string }[] {
 export type Val = (t: Txn) => number | null;
 
 export interface Totals {
-  /** Траты (положительное число), без налогов. */
+  /** Spending (positive), without taxes. */
   expense: number;
-  /** Доходы после налогов. */
+  /** Income after taxes. */
   income: number;
-  /** Налоги (положительное число — заплачено), уже вычтены из income. */
+  /** Taxes (positive means paid), already subtracted from income. */
   taxes: number;
-  /** Операций без курса пересчёта. */
+  /** Transactions without a conversion rate. */
   missing: number;
 }
 
@@ -96,13 +96,13 @@ export function totals(txns: Txn[], val: Val): Totals {
 export interface CatNode {
   id: string;
   name: string;
-  /** Сумма (для расходов — потрачено, положительное). */
+  /** The amount (for expenses: spent, positive). */
   amount: number;
   children: CatNode[];
 }
 
-/** Дерево категорий с суммами за выбранные операции, по убыванию.
- *  Налоги — не в расходах, а в доходах отрицательной строкой. */
+/** The category tree with amounts for the given transactions, largest first.
+ *  Taxes are not in expenses but in income, as a negative row. */
 export function categoryTree(m: Model, txns: Txn[], val: Val, type: 'expense' | 'income'): CatNode[] {
   const leaf = new Map<string, number>();
   for (const t of txns) {
@@ -136,13 +136,13 @@ export function categoryTree(m: Model, txns: Txn[], val: Val, type: 'expense' | 
 
 export interface MonthPoint {
   month: string;
-  /** Траты без налогов. */
+  /** Spending without taxes. */
   expense: number;
-  /** Доходы после налогов. */
+  /** Income after taxes. */
   income: number;
 }
 
-/** Помесячные траты и доходы за count месяцев, заканчивая endMonth. */
+/** Spending and income per month for count months, ending with endMonth. */
 export function monthSeries(m: Model, val: Val, endMonth: string, count: number, filter?: (t: Txn) => boolean): MonthPoint[] {
   const start = shiftMonth(endMonth, -(count - 1));
   const map = new Map<string, MonthPoint>();
@@ -162,7 +162,7 @@ export function monthSeries(m: Model, val: Val, endMonth: string, count: number,
   return [...map.values()];
 }
 
-/** Средние траты в месяц за n месяцев перед month (только месяцы, где были записи). */
+/** Average monthly spending over the n months before month (only months with records). */
 export function averageBefore(m: Model, val: Val, month: string, n: number, filter?: (t: Txn) => boolean): number | null {
   const first = m.firstDate.slice(0, 7);
   const series = monthSeries(m, val, shiftMonth(month, -1), n, filter).filter((p) => !first || p.month >= first);
@@ -170,9 +170,9 @@ export function averageBefore(m: Model, val: Val, month: string, n: number, filt
   return series.reduce((s, p) => s + p.expense, 0) / series.length;
 }
 
-/** Капитал по месяцам: сумма балансов на конец месяца по курсу на 15-е число.
- *  Долги мне, вложения и имущество входят; брокерский счёт с оценкой — по оценке (accountValue). Оплата на несколько месяцев уменьшает капитал в день оплаты.
- *  Архивный счёт забыт после последней операции по нему: остаток, который на нём остался, не считается. */
+/** Net worth by month: the sum of balances at the month's end, at the rate of the 15th.
+ *  Debts owed to me, investments and assets count; a broker account with an estimate counts by it (accountValue). A payment over several months lowers net worth on the day it is paid.
+ *  An archived account is forgotten after its last transaction: whatever balance was left on it doesn't count. */
 export function netWorthSeries(
   m: Model,
   convert: (cents: number, cur: string, date: string) => number | null,

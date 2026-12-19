@@ -1,6 +1,6 @@
-// Фильтр списка операций. Живёт в параметрах адреса (#/ops?account=…&category=…), поэтому ссылки
-// со счетов и из аналитики открывают уже отфильтрованный список, а «Назад» возвращает прежний.
-// Несколько значений одного поля пишутся через запятую и складываются по «или», разные поля — по «и».
+// The transactions list filter. It lives in the address parameters (#/ops?account=…&category=…), so links
+// from accounts and analytics open an already filtered list, and «Назад» returns the previous one.
+// Several values of one field are comma-separated and combined with «or», different fields with «and».
 
 import { addDays, currencySymbol, formatDateShort, formatMonth, localDate, parseUserAmount, shiftMonth } from './format';
 import { categoryLabel, type FlowType, type Model, type Txn } from './model';
@@ -13,13 +13,13 @@ export interface Filter {
   currencies: string[];
   categories: string[];
   tags: string[];
-  /** Даты YYYY-MM-DD включительно, пустая строка — без границы. */
+  /** Dates YYYY-MM-DD, inclusive; an empty string means no bound. */
   from: string;
   to: string;
-  /** Сумма по модулю, как её ввели. */
+  /** The absolute amount, as typed. */
   min: string;
   max: string;
-  /** Подстрока описания или «С кем». */
+  /** A substring of the description or «С кем». */
   q: string;
 }
 
@@ -29,10 +29,10 @@ export function emptyFilter(): Filter {
 
 const list = (s: string | undefined) => (s ? s.split(',').filter(Boolean) : []);
 
-/** Категория id — это сама c или одна из её подкатегорий. */
+/** Category id is c itself or one of its subcategories. */
 export const inCategory = (id: string, c: string) => id === c || id.startsWith(c + '.');
 
-/** Добавляет категорию в список выбранных: группа заменяет свои подкатегории, подкатегория внутри выбранной группы не нужна. */
+/** Adds a category to the picked list: a group replaces its subcategories, a subcategory inside a picked group is not needed. */
 export function addCategory(list: string[], id: string): string[] {
   if (list.some((c) => inCategory(id, c))) return list;
   return [...list.filter((c) => !inCategory(c, id)), id];
@@ -42,7 +42,7 @@ export function monthRange(month: string): { from: string; to: string } {
   return { from: month + '-01', to: addDays(shiftMonth(month, 1) + '-01', -1) };
 }
 
-/** Период аналитики («2026-12» или «2026») в границы дат. */
+/** An analytics period («2026-12» or «2026») as date bounds. */
 function periodRange(key: string): { from: string; to: string } {
   if (/^\d{4}-\d{2}$/.test(key)) return monthRange(key);
   if (/^\d{4}$/.test(key)) return { from: key + '-01-01', to: key + '-12-31' };
@@ -83,7 +83,7 @@ export function filterParams(f: Filter): Record<string, string | undefined> {
 
 const norm = (s: string) => s.toLowerCase().replaceAll('ё', 'е');
 
-/** Проверка операции. У перевода две стороны: счёт, валюта и сумма должны сойтись на одной из них. */
+/** Check a transaction. A transfer has two sides: account, currency and amount must match on one of them. */
 export function matcher(m: Model, f: Filter): (t: Txn) => boolean {
   const types = new Set<string>(f.types);
   const accounts = new Set(f.accounts);
@@ -128,7 +128,7 @@ export interface FilterChip {
   key: string;
   label: string;
   type?: FlowType;
-  /** Фильтр без этого условия. */
+  /** The filter without this condition. */
   without: Filter;
 }
 
@@ -159,7 +159,7 @@ export function filterChips(m: Model, f: Filter): FilterChip[] {
   return out;
 }
 
-/** Готовые периоды для быстрого выбора. */
+/** Preset periods for a quick pick. */
 export function periodPresets(): { label: string; from: string; to: string }[] {
   const today = localDate();
   const month = today.slice(0, 7);

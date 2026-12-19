@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Знак типа операции: красный минус — расход, зелёный плюс — доход, стрелки — перевод.
+  // The transaction type mark: a red minus for an expense, a green plus for income, arrows for a transfer.
   import type { FlowType } from '../lib/model';
   import Icon from './Icon.svelte';
 

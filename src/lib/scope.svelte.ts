@@ -1,6 +1,6 @@
-// Что учитывает аналитика. Период держится до перезапуска приложения,
-// исключённые счета и категории запоминаются на устройстве: разовую трату вроде переезда
-// не нужно выключать заново при каждом открытии.
+// What analytics counts. The period lasts until the app restarts;
+// excluded accounts and categories are remembered on the device: a one-off expense like the relocation
+// needn't be switched off again on every opening.
 
 import { inCategory, monthRange } from './filter';
 import { localDate } from './format';
@@ -21,11 +21,11 @@ function load(): { accounts: string[]; categories: string[] } {
 }
 
 export interface ScopeValue {
-  /** Границы периода включительно; пустые — всё время. */
+  /** Period bounds, inclusive; empty means all time. */
   from: string;
   to: string;
   excludedAccounts: string[];
-  /** Категории и группы, которые не входят в расчёты. */
+  /** Categories and groups left out of the calculations. */
   excludedCategories: string[];
 }
 
@@ -55,14 +55,14 @@ class Scope {
 
 export const scope = new Scope();
 
-/** Проходит ли операция по счетам и категориям (период проверяется отдельно). */
+/** Whether a transaction passes by accounts and categories (the period is checked separately). */
 export function scopeMatcher(v: Pick<ScopeValue, 'excludedAccounts' | 'excludedCategories'>): (t: Txn) => boolean {
   const accounts = new Set(v.excludedAccounts);
   const cats = v.excludedCategories;
   return (t) => !accounts.has(t.account) && !(t.category && cats.some((c) => inCategory(t.category, c)));
 }
 
-/** Существующие в данных исключения: удалённые счета и категории не считаются. */
+/** Exclusions that exist in the data: deleted accounts and categories don't count. */
 export function activeExclusions(m: Model, v: ScopeValue): { accounts: string[]; categories: string[] } {
   return {
     accounts: v.excludedAccounts.filter((id) => m.accountById.has(id)),

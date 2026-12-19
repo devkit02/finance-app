@@ -15,7 +15,7 @@
   async function save() {
     const [owner = '', name = ''] = repo.trim().split('/');
     const repoChanged = owner !== app.settings.owner || name !== app.settings.repo;
-    // Неотправленные изменения сделаны в прежнем репозитории, в новый их не отправить.
+    // Unsent changes were made in the previous repository; they can't be sent to the new one.
     const n = app.outbox.length;
     if (repoChanged && n && !confirm(`Неотправленных изменений: ${n}. После смены репозитория они пропадут. Сменить?`)) return;
     app.saveSettings({ token: token.trim(), owner, repo: name, branch: 'main' });

@@ -1,5 +1,5 @@
 <script module lang="ts">
-  // Вид аналитики переживает уход на другой экран: вернувшись назад, видишь то же, что оставил.
+  // The analytics view survives leaving for another screen: coming back, you see what you left.
   const view = $state({
     flow: 'expense' as 'expense' | 'income',
     selected: null as string | null,
@@ -43,7 +43,7 @@
   const thisMonth = $derived(today.slice(0, 7));
 
   let sheetOpen = $state(false);
-  // Категория, для которой открыт лист «из чего сложилась сумма».
+  // The category whose «what the amount is made of» sheet is open.
   let breakdown = $state<string | null>(null);
   const flow = $derived(view.flow);
   const open = $derived(new Set(view.open));
@@ -56,8 +56,8 @@
     return () => window.removeEventListener('scroll', save);
   });
 
-  // Фактические границы: пустая — от первой записи или до сегодня. Части оплат на будущие месяцы не считаются.
-  // Зарплата и налоги стоят в месяце, за который они (adate), поэтому первая дата может быть раньше первой записи.
+  // The actual bounds: an empty one means from the first record or up to today. Parts of payments for future months don't count.
+  // Salary and taxes sit in the month they are for (adate), so the first date can be before the first record.
   const firstDate = $derived(m.firstDate || today);
   const lo = $derived(scope.from || firstDate);
   const hi = $derived(scope.to && scope.to < today ? scope.to : today);
@@ -71,7 +71,7 @@
     view.selected = null;
   }
 
-  // Суммы в валюте показа, один раз на все операции. Часть оплаты на несколько месяцев — по курсу дня оплаты.
+  // Amounts in the display currency, once for all transactions. A part of a payment over several months is at the payment day's rate.
   const vals = $derived.by(() => {
     const out = new Map<Txn, number | null>();
     for (const t of m.atxns) {
@@ -88,12 +88,12 @@
   const flowTotal = $derived(tree.reduce((s, n) => s + Math.max(0, n.amount), 0));
   const maxNode = $derived(Math.max(1, ...tree.map((n) => n.amount)));
 
-  // Длина периода до сегодняшнего дня: для средних в день и в месяц.
+  // The period's length up to today: for the daily and monthly averages.
   const days = $derived(Math.max(1, dayDiff(lo, hi) + 1));
   const months = $derived(days / 30.4375);
   const oneMonth = $derived(wholeMonths(scope.from, scope.to) === 1 ? scope.from.slice(0, 7) : null);
 
-  // Один месяц сравнивается со средним за 6 месяцев до него, текущий — на тот же день месяца.
+  // One month is compared with the average of the 6 months before it; the current one up to the same day of the month.
   const expenseAvg = $derived(oneMonth ? averageBefore(m, val, oneMonth, 6, counted) : null);
   const monthShare = $derived.by(() => {
     if (oneMonth !== thisMonth) return 1;
@@ -120,7 +120,7 @@
     view.selected = view.selected === id ? null : id;
   }
 
-  // Части, которые аналитика посчитала в категории: те же правила, что у categoryTree.
+  // The parts analytics counted in a category: the same rules as categoryTree.
   const breakdownTxns = $derived.by(() => {
     if (!breakdown) return [];
     const tax = isTaxCategory(breakdown);
@@ -129,7 +129,7 @@
     );
   });
 
-  // Переход к операциям с тем же периодом и счетами.
+  // Go to the transactions with the same period and accounts.
   function ops(params: Record<string, string | undefined>) {
     const accounts = excl.accounts.length ? m.accounts.filter((a) => !excl.accounts.includes(a.id)).map((a) => a.id).join(',') : undefined;
     router.go('/ops', { ...params, from: scope.from || undefined, to: scope.to || undefined, account: accounts });
@@ -218,7 +218,7 @@
   });
 
   const pct = (v: number, total: number) => (total ? Math.round((v / total) * 100) : 0);
-  // Крупные суммы без копеек, мелкие — с копейками, чтобы не превращались в «0 €».
+  // Large amounts without cents, small ones with cents, so they don't turn into «0 €».
   const money = (v: number) => formatMoney(v, cur, { cents: Math.abs(v) < 1000 ? 'always' : 'never' });
 </script>
 

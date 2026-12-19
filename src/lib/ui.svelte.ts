@@ -1,4 +1,4 @@
-// Состояние интерфейса: открытая форма операции, меню разделов и всплывающие сообщения.
+// Interface state: the open transaction form, new account sheet and toasts.
 
 import type { FlowType, Txn } from './model';
 
@@ -18,7 +18,7 @@ class UI {
     this.entry = { kind: 'edit', txn };
   }
 
-  /** Новый возврат за покупку: форма заполнена по ней. */
+  /** A new refund for a purchase: the form is filled from it. */
   openRefund(purchase: Txn): void {
     this.entry = { kind: 'refund', purchase };
   }

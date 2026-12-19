@@ -4,8 +4,8 @@ import { VitePWA } from 'vite-plugin-pwa';
 import { execSync } from 'node:child_process';
 import pkg from './package.json' with { type: 'json' };
 
-// Версия и время берутся из коммита, а не из момента сборки: одинаковый код даёт одинаковые файлы,
-// и ежедневная пересборка ради курсов не заставляет приложение обновляться.
+// The version and time come from the commit, not the build moment: the same code gives the same files,
+// and the daily rebuild for the rates doesn't make the app update.
 function git(cmd: string, fallback: string): string {
   try {
     return execSync(`git ${cmd}`, { encoding: 'utf8' }).trim();

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Карточка вместо экрана, пока данных нет: не подключено, не загрузилось или ещё грузится.
+  // A card in place of the screen while there is no data: not connected, failed to load or still loading.
 
   import { app } from '../lib/store.svelte';
 </script>

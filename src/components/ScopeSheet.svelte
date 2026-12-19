@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Настройка аналитики: период, счета и категории, которые не учитываются.
+  // Analytics settings: the period, and the accounts and categories that don't count.
 
   import { untrack } from 'svelte';
   import { rangePresets } from '../lib/analytics';

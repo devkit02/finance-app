@@ -16,7 +16,7 @@
 
   const m = $derived(app.model);
   const f = $derived(parseFilter(router.params));
-  // Один выбранный счёт — экран счёта: баланс сверху и остаток после каждой операции.
+  // One selected account makes this the account's screen: the balance on top and the balance after each transaction.
   const account = $derived(f.accounts.length === 1 ? m.accountById.get(f.accounts[0]) : undefined);
 
   let limit = $state(150);
@@ -36,7 +36,7 @@
     router.go('/ops', filterParams(next));
   }
 
-  // Итог по отфильтрованному: расходы и доходы. Одна валюта — точно, несколько — в валюте из настроек.
+  // Totals for what is filtered: expenses and income. One currency: exact; several: in the settings currency.
   const summary = $derived.by(() => {
     if (!chips.length || (chips.length === 1 && account)) return null;
     const cur = (t: Txn) => m.accountById.get(t.account)?.currency ?? '';
@@ -57,7 +57,7 @@
     return { exp, inc, cur: target, approx: !one, hasExp: flows.some((t) => t.type === 'expense'), hasInc: flows.some((t) => t.type === 'income') };
   });
 
-  // Остаток счёта после каждой операции — для сверки с банком.
+  // The account balance after each transaction, to check against the bank.
   const running = $derived.by(() => {
     if (!account) return null;
     const id = account.id;
@@ -71,7 +71,7 @@
     return map;
   });
 
-  // Транзакции будущих дат (потеря стоимости имущества за будущие месяцы) — отдельным блоком, ближайшие сверху.
+  // Transactions with future dates (an asset's loss of value for future months) in a block of their own, nearest first.
   const upcoming = $derived(filtered.filter((t) => t.future).reverse());
   const past = $derived(filtered.filter((t) => !t.future));
   let showUpcoming = $state(false);
@@ -100,7 +100,7 @@
   });
 
   $effect(() => {
-    // Новый фильтр — снова с начала списка.
+    // A new filter starts the list from the top again.
     void f;
     limit = 150;
   });

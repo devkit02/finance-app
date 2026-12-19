@@ -1,12 +1,12 @@
-// CSV по правилам README данных: запятая, LF, кавычки только где нужны, кавычка внутри удваивается.
-// Записи разбираются вместе со смещениями в исходном тексте, чтобы при правке менять одну строку,
-// а остальной файл оставлять байт в байт.
+// CSV by the data README's rules: comma, LF, quotes only where needed, a quote inside is doubled.
+// Records are parsed with their offsets in the source text, so an edit changes one row
+// and leaves the rest of the file byte for byte.
 
 export interface CsvRecord {
   fields: string[];
-  /** Смещение начала записи в тексте. */
+  /** Offset of the record's start in the text. */
   start: number;
-  /** Смещение сразу после перевода строки записи (или конец текста). */
+  /** Offset right after the record's line break (or the end of the text). */
   end: number;
 }
 
@@ -80,7 +80,7 @@ export interface TableRow {
 export interface Table {
   header: string[];
   rows: TableRow[];
-  /** Где начинаются данные: сразу после строки заголовка. */
+  /** Where data starts: right after the header line. */
   bodyStart: number;
 }
 
@@ -102,7 +102,7 @@ export function rowLine(header: string[], row: Row): string {
   return csvLine(header.map((h) => row[h] ?? ''));
 }
 
-/** Вставить строку в позицию offset. Перевод строки после неё добавляется всегда. */
+/** Insert a line at offset. A line break after it is always added. */
 export function insertLine(text: string, offset: number, line: string): string {
   let head = text.slice(0, offset);
   if (head.length > 0 && !head.endsWith('\n')) head += '\n';

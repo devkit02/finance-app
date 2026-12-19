@@ -1,6 +1,6 @@
 <script lang="ts">
-  // Выбор категории для фильтра и настройки аналитики: вкладки «Расходы / Доходы» над списком,
-  // выбрать можно и группу целиком.
+  // Category choice for the filter and the analytics settings: «Расходы / Доходы» tabs above the list;
+  // a whole group can be picked too.
 
   import type { Model } from '../lib/model';
   import CategoryPicker from './CategoryPicker.svelte';

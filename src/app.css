@@ -28,7 +28,7 @@
   --tabbar-h: 46px;
   --tabbar: calc(var(--tabbar-h) + 10px + var(--safe-bottom));
 
-  /* Категориальная палитра для графиков (проверена на различимость, в т.ч. при дальтонизме). */
+  /* Categorical palette for charts (checked for distinguishability, colour blindness included). */
   --s1: #257de0;
   --s2: #f47230;
   --s3: #00b894;
@@ -99,8 +99,8 @@ body {
   overscroll-behavior-y: none;
 }
 
-/* Как в обычном приложении: долгое нажатие и перетаскивание пальцем по графикам и карточкам
-   не выделяют текст и не открывают меню «Скопировать». Выделять можно только в полях ввода. */
+/* As in a native app: a long press and dragging a finger over charts and cards
+   select no text and open no «Скопировать» menu. Text can be selected only in inputs. */
 body {
   -webkit-tap-highlight-color: transparent;
   -webkit-user-select: none;
@@ -135,7 +135,7 @@ button {
 input,
 select,
 textarea {
-  font-size: 16px; /* меньше 16px — iOS приближает страницу при фокусе */
+  font-size: 16px; /* below 16px iOS zooms the page on focus */
 }
 
 .num {
@@ -154,7 +154,7 @@ textarea {
   color: var(--text-2);
 }
 
-/* Карточка-группа в стиле iOS */
+/* A grouped card, iOS style */
 .card {
   background: var(--surface);
   border-radius: var(--radius);

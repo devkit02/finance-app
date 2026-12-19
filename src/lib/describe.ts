@@ -1,4 +1,4 @@
-// Тексты коммитов. Пишутся так, чтобы история репозитория читалась без открытия diff.
+// Commit messages. Written so the repository history reads without opening the diff.
 
 import type { Row } from './csv';
 import { formatDateShort } from './format';

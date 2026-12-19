@@ -1,5 +1,5 @@
-// Состояние приложения: снимок файлов репозитория, очередь неотправленных действий и синхронизация.
-// Снимок и очередь лежат в IndexedDB, настройки и токен — в localStorage. Всё только на этом устройстве.
+// App state: the snapshot of the repository files, the queue of unsent actions and sync.
+// The snapshot and the queue live in IndexedDB, settings and the token in localStorage. All only on this device.
 
 import { openDB } from 'idb';
 import * as gh from './github';
@@ -12,12 +12,12 @@ export interface Settings {
   owner: string;
   repo: string;
   branch: string;
-  /** Валюта, в которую аналитика пересчитывает суммы. */
+  /** The currency analytics converts amounts to. */
   currency: string;
-  /** Прогноз: рост доходов и инфляция расходов, % в год. null — как в projection.csv. */
+  /** Projection: income growth and expense inflation, % a year. null: as in projection.csv. */
   forecastGrowth?: number | null;
   forecastInflation?: number | null;
-  /** Прогноз: доходность брокерских счетов, % в год. null — как в projection.csv. */
+  /** Projection: broker accounts' return, % a year. null: as in projection.csv. */
   forecastReturn?: number | null;
 }
 
@@ -25,12 +25,12 @@ export interface Snapshot {
   commit: string;
   tree: string;
   files: Record<string, { sha: string; text: string }>;
-  /** Какой набор файлов читало приложение, когда скачивало копию (DATA_FILES). */
+  /** Which set of files the app read when it downloaded the copy (DATA_FILES). */
   dataFiles?: number;
 }
 
-/** Увеличивается, когда приложение начинает читать новые файлы данных (isDataPath): тогда копия скачивается
- *  заново, даже если коммит тот же, иначе новый файл не появится до следующего изменения в репозитории. */
+/** Goes up when the app starts reading new data files (isDataPath): then the copy is downloaded
+ *  again even for the same commit, else a new file wouldn't appear until the next change in the repository. */
 const DATA_FILES = 3;
 
 export interface SyncError {
@@ -39,7 +39,7 @@ export interface SyncError {
 }
 
 const SETTINGS_KEY = 'finance.settings';
-// Репозиторий вводится в настройках: в публичном коде его имени нет. Ветка всегда main.
+// The repository is entered in settings: its name is not in the public code. The branch is always main.
 const DEFAULT_SETTINGS: Settings = { token: '', owner: '', repo: '', branch: 'main', currency: 'EUR' };
 
 function loadSettings(): Settings {
@@ -94,7 +94,7 @@ class AppState {
   error = $state<SyncError | null>(null);
   notices = $state<string[]>([]);
   lastSync = $state<number | null>(Number(localStorage.getItem('finance.lastSync')) || null);
-  /** Сегодняшняя дата: с её сменой операции будущих дат начинают входить в балансы. */
+  /** Today's date: when it changes, transactions with future dates start counting in balances. */
   today = $state(localDate());
 
   files = $derived(applyAll(texts(this.snapshot), this.outbox));
@@ -109,7 +109,7 @@ class AppState {
     this.snapshot = snap ?? null;
     this.outbox = outbox ?? [];
     this.ready = true;
-    // Хранилище установленного приложения не должно вычищаться браузером.
+    // The installed app's storage must not be evicted by the browser.
     navigator.storage?.persist?.().catch(() => {});
     window.addEventListener('online', () => this.sync());
     document.addEventListener('visibilitychange', () => {
@@ -137,7 +137,7 @@ class AppState {
     void this.sync();
   }
 
-  /** Убрать неотправленное действие, не отправляя его. */
+  /** Drop an unsent action without sending it. */
   async discard(opId: string): Promise<void> {
     this.outbox = this.outbox.filter((o) => o.opId !== opId);
     await idbSet('outbox', this.outbox);
@@ -172,7 +172,7 @@ class AppState {
     }
   }
 
-  /** Скачать изменившиеся файлы коммита head. */
+  /** Download the changed files of the head commit. */
   private async pull(head: string): Promise<void> {
     const conf = this.conf;
     const tree = await gh.getCommitTree(conf, head);
@@ -204,7 +204,7 @@ class AppState {
       try {
         await gh.updateRef(conf, commit);
       } catch (e) {
-        // Ветку сдвинули, пока мы готовили коммит: берём свежую версию и применяем действие заново.
+        // The branch moved while we prepared the commit: take the fresh version and apply the action again.
         if (e instanceof gh.GitHubError && (e.status === 422 || e.status === 409)) {
           await this.pull(await gh.getHead(conf));
           continue;
@@ -221,7 +221,7 @@ class AppState {
     throw new Error('Репозиторий всё время меняется, запись не прошла. Попробуйте ещё раз.');
   }
 
-  /** Стереть локальную копию и скачать всё заново. Неотправленное пропадёт. */
+  /** Wipe the local copy and download everything again. Anything unsent is lost. */
   async resetLocal(): Promise<void> {
     this.snapshot = null;
     this.outbox = [];

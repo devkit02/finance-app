@@ -16,7 +16,7 @@
     selected: string | null;
     onpick: (id: string) => void;
     onback: () => void;
-    /** Можно выбрать и группу целиком (для фильтра). */
+    /** A whole group can be picked too (for the filter). */
     groups?: boolean;
   } = $props();
 
@@ -24,7 +24,7 @@
 
   const norm = (s: string) => s.toLowerCase().replaceAll('ё', 'е');
 
-  // Группы: категория с подкатегориями — своя группа; одиночные верхние — общая группа в конце.
+  // Groups: a category with subcategories is a group of its own; single top-level ones share a group at the end.
   const groups = $derived.by(() => {
     const visible = (c: Category) => c.type === type && (!c.archived || c.id === selected);
     const query = norm(q.trim());

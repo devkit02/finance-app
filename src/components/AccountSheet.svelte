@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Новый счёт: строка в accounts.csv и, если задан, начальный остаток сегодняшним днём в 00:00.
+  // A new account: a row in accounts.csv and, if given, an opening balance today at 00:00.
 
   import { centsToStr, currencySymbol, localDate, parseSignedAmount } from '../lib/format';
   import { newTxnId } from '../lib/model';
@@ -26,7 +26,7 @@
   let note = $state('');
   let tried = $state(false);
 
-  // Остаток может быть с минусом: например, кредитка или мой долг человеку.
+  // The balance can be negative: a credit card, or money I owe someone.
   const balance = $derived(balanceStr.trim() ? parseSignedAmount(balanceStr) : 0);
 
   const missing = $derived({ name: !name.trim(), currency: !currency, balance: balance === null });
@@ -37,7 +37,7 @@
     ш: 'sh', щ: 'shch', ъ: '', ы: 'y', ь: '', э: 'e', ю: 'yu', я: 'ya',
   };
 
-  /** Постоянный id в стиле остальных: название латиницей и валюта, «Моно EUR» → mono-eur. */
+  /** A permanent id in the style of the others: the name in Latin letters and the currency, «Моно EUR» → mono-eur. */
   function makeId(): string {
     const slug =
       [...name.trim().toLowerCase()]

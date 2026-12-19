@@ -13,23 +13,23 @@ export interface ProjItem {
   kind: 'income' | 'expense';
   category: string;
   name: string;
-  /** Один платёж, в копейках валюты currency. */
+  /** One payment, in cents of currency. */
   amount: number;
   currency: string;
-  /** Раз в сколько месяцев платёж. */
+  /** Every how many months the payment comes. */
   every: number;
-  /** Дата следующего платежа у редких, пусто у ежемесячных. */
+  /** Date of the next payment for rare ones; empty for monthly ones. */
   next: string;
-  /** Рост суммы за год: 0.05 — на 5%. */
+  /** Yearly growth of the amount: 0.05 is 5%. */
   growth: number;
   source: string;
 }
 
 export interface Projection {
-  /** Последний месяц прогноза, YYYY-MM. */
+  /** The projection's last month, YYYY-MM. */
   until: string;
   items: ProjItem[];
-  /** Доходность брокерских счетов за год: отложенное каждый месяц идёт на них. */
+  /** Yearly return of the broker accounts: each month's savings go to them. */
   invest: number;
   /** How fast the budgets grow a year: 0.035 is 3.5%. */
   inflation: number;
@@ -76,31 +76,31 @@ export function readProjection(m: Model, today: string): Projection | null {
   return { until: until.slice(0, 7), items, invest, inflation };
 }
 
-/** Платится ли статья в месяце month. Ежемесячная — всегда, редкая — в месяц next и через каждые every месяцев. */
+/** Whether an item is paid in month. A monthly one always; a rare one in month next and every every months after. */
 export function isDue(item: ProjItem, month: string): boolean {
   if (item.every <= 1 || !item.next) return true;
   const d = monthsBetween(item.next.slice(0, 7), month);
   return d >= 0 && d % item.every === 0;
 }
 
-/** Рост за год, заданный на экране поверх файла: для всех доходов и для всех расходов. null — как в файле. */
+/** Yearly growth set on screen over the file: for all income and all expenses. null: as in the file. */
 export interface Rates {
   income: number | null;
   expense: number | null;
 }
 
-/** Рост статьи за год с учётом заданного на экране. */
+/** An item's yearly growth, with what was set on screen. */
 export function growthOf(item: ProjItem, r: Rates): number {
   const set = item.kind === 'income' ? r.income : r.expense;
   return set ?? item.growth;
 }
 
-/** Множитель роста через k месяцев после старта. */
+/** Growth multiplier k months after the start. */
 export function grown(growth: number, k: number): number {
   return (1 + growth) ** (k / 12);
 }
 
-/** Имущество с оценкой: оно дешевеет по своей кривой. */
+/** An asset with an estimate: it loses value along its own curve. */
 export interface AssetTrack {
   plan: AssetPlan;
   curve: AssetCurve;
@@ -118,24 +118,24 @@ export function assetTracks(m: Model): AssetTrack[] {
   return out;
 }
 
-/** Стоимость доли в имуществе на конец месяца month, в копейках валюты счёта. */
+/** The value of the share in an asset at the end of month, in cents of the account currency. */
 export function assetValueAtEnd(t: AssetTrack, month: string): number {
-  // Стоимость меняется первого числа: на конец месяца прошло столько первых чисел, сколько месяцев с покупки.
+  // The value changes on the 1st: by a month's end as many 1sts have passed as months since purchase.
   return shareAt(t.plan, month + '-31') * valueAt(t.curve, monthIndex(t.plan, month + '-01'));
 }
 
 export interface ProjPoint {
   month: string;
-  /** Капитал по прогнозу на конец месяца. */
+  /** Projected net worth at the month's end. */
   value: number;
-  /** Сколько за месяц принесли брокерские счета. */
+  /** What the broker accounts brought in that month. */
   gain: number;
 }
 
 /**
- * Капитал по месяцам от start (капитал startValue на его конец) до end включительно.
- * Отложенное за месяц идёт на брокерские счета (investStart на конец start), они растут на investRate в год;
- * остальные деньги не меняются. conv переводит сумму в валюту показа.
+ * Net worth by month from start (net worth startValue at its end) to end, inclusive.
+ * A month's savings go to the broker accounts (investStart at the end of start), which grow by investRate a year;
+ * the rest of the money stays as it is. conv converts an amount to the display currency.
  */
 export function project(
   p: Projection,
@@ -170,7 +170,7 @@ export function project(
   return out;
 }
 
-/** Сумма статьи в среднем за месяц, в первый год прогноза. */
+/** An item's average amount per month, in the projection's first year. */
 export function perMonth(item: ProjItem, conv: (cents: number, currency: string) => number): number {
   return conv(item.amount, item.currency) / item.every;
 }

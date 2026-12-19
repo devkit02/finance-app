@@ -1,7 +1,7 @@
-// Клиент GitHub REST API для приватного репозитория с данными.
-// Читаем через Git Data API: ветка → коммит → дерево → blob'ы, которые изменились.
-// Пишем одним коммитом на действие: новое дерево, коммит, перенос ветки без force.
-// Если ветку успели сдвинуть, GitHub вернёт 422, и действие применяется к свежей версии заново.
+// GitHub REST API client for the private data repository.
+// Reads go through the Git Data API: branch → commit → tree → the blobs that changed.
+// Writes are one commit per action: a new tree, a commit, moving the branch without force.
+// If the branch has moved meanwhile, GitHub returns 422 and the action is applied to the fresh version again.
 
 export interface RepoConf {
   token: string;
@@ -18,7 +18,7 @@ export class GitHubError extends Error {
   }
 }
 
-/** Ответа от GitHub нет: нет сети или соединение оборвалось. */
+/** No answer from GitHub: no network, or the connection dropped. */
 export class NetworkError extends Error {}
 
 async function api<T>(conf: RepoConf, path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
@@ -46,7 +46,7 @@ async function api<T>(conf: RepoConf, path: string, init: { method?: string; bod
     try {
       msg = JSON.parse(text).message ?? msg;
     } catch {
-      /* ответ не JSON */
+      /* the response is not JSON */
     }
     throw new GitHubError(res.status, msg);
   }
@@ -71,7 +71,7 @@ export interface TreeEntry {
 
 export async function getTree(conf: RepoConf, tree: string): Promise<TreeEntry[]> {
   const r = await api<{ tree: TreeEntry[]; truncated: boolean }>(conf, `/git/trees/${tree}?recursive=1`);
-  // Неполный список опасен: файл, которого нет в списке, при записи создался бы заново поверх настоящего.
+  // An incomplete list is dangerous: a file missing from it would be created anew over the real one on write.
   if (r.truncated) throw new Error('Репозиторий слишком большой: GitHub отдал не все файлы.');
   return r.tree;
 }
@@ -110,7 +110,7 @@ export async function updateRef(conf: RepoConf, sha: string): Promise<void> {
   });
 }
 
-/** sha git-объекта blob для текста: так проверяем, какие файлы изменились, не скачивая их. */
+/** The git blob sha of a text: how we check which files changed without downloading them. */
 export async function blobSha(text: string): Promise<string> {
   const body = new TextEncoder().encode(text);
   const head = new TextEncoder().encode(`blob ${body.length}\0`);

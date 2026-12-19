@@ -1,6 +1,6 @@
 <script lang="ts">
-  // Кольцевая диаграмма в два слоя: внутри — группы категорий, снаружи — их подкатегории.
-  // Нажатие на сегмент выделяет его, в центре — название, сумма и доля.
+  // A two-layer donut chart: category groups inside, their subcategories outside.
+  // Tapping a segment highlights it; the centre shows its name, amount and share.
 
   import type { CatNode } from '../lib/analytics';
   import { colors } from '../lib/colors.svelte';
@@ -29,7 +29,7 @@
     groupIds: string[];
   }
 
-  // Группы без своего цвета палитры сворачиваются в один сегмент «Другое».
+  // Groups without a palette colour of their own collapse into one «Другое» segment.
   const layout = $derived.by(() => {
     const positive = nodes.filter((n) => n.amount > 0);
     const colored = positive.filter((n) => colors.map.has(n.id));

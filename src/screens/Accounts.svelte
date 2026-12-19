@@ -10,7 +10,7 @@
 
   const m = $derived(app.model);
   const active = $derived(m.accounts.filter((a) => !a.archived));
-  // «Всего» — только свободные деньги. Вложения и имущество, долги — отдельно.
+  // «Всего» is free money only. Investments and assets, and debts, are separate.
   const regular = $derived(active.filter(isMoneyAccount));
   const assets = $derived(active.filter(isHolding));
   const debts = $derived(active.filter((a) => a.kind === 'debt'));
@@ -37,7 +37,7 @@
 
   let showArchived = $state(false);
 
-  // ---- Ручной порядок: перетаскивание за ручку ----
+  // ---- Manual order: drag by the handle ----
   let editing = $state(false);
   let orderRegular = $state<string[]>([]);
   let orderDebts = $state<string[]>([]);

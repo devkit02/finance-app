@@ -1,6 +1,6 @@
 <script lang="ts">
-  // Капитал: деньги на счетах, вложения, имущество и долги мне.
-  // Архивные счета забыты: их остаток не считается.
+  // Capital: money on accounts, investments, assets and debts owed to me.
+  // Archived accounts are forgotten: their balance doesn't count.
 
   import Header from '../components/Header.svelte';
   import FlowChart from '../components/FlowChart.svelte';
@@ -48,7 +48,7 @@
     if (!rates.data || !m.txns.length) return [];
     return netWorthSeries(m, (c, from, date) => rates.convert(c, from, cur, date), monthList(m.firstDate.slice(0, 7), thisMonth));
   });
-  // Доходы и расходы по месяцам, все счета и категории: разница между ними — сколько прибавилось к капиталу.
+  // Income and expenses by month, all accounts and categories: the difference is what was added to net worth.
   const flows = $derived.by(() => {
     if (!rates.data || series.length < 2) return [];
     const val = (t: Txn) => rates.convert(t.amount, m.accountById.get(t.account)?.currency ?? cur, cur, t.date);

@@ -6,9 +6,9 @@
   // in the transfer's category. The category is guessed from the last such transfer between the same accounts.
   // A new expense or income can be split into categories (a dinner: my part and my partner's). Each part is a row
   // of its own with the same account, date, description and tags; the first one gets what is left of the total.
-  // После неудачной попытки сохранить обязательные пустые поля подсвечиваются.
-  // Возврат за покупку открывается из неё кнопкой «Вернуть»: счёт, категория, теги и остаток суммы — из покупки.
-  // Расход можно отнести к другому месяцу или разделить на несколько: колонки period и months.
+  // After a failed save attempt, the empty required fields are highlighted.
+  // A refund opens from its purchase with the «Вернуть» button: account, category, tags and the rest of the amount come from the purchase.
+  // An expense can be counted in another month or spread over several: the period and months columns.
 
   import { onMount, untrack } from 'svelte';
   import { colors } from '../lib/colors.svelte';
@@ -28,7 +28,7 @@
 
   const m = $derived(app.model);
 
-  // Форма создаётся заново на каждое открытие (App держит её под {#key}): начальные значения берутся один раз.
+  // The form is created anew on every opening (App keeps it under {#key}): initial values are taken once.
   const txn = untrack(() => (entry.kind === 'edit' ? entry.txn : undefined));
   const refundFor = untrack(() => (entry.kind === 'refund' ? entry.purchase : undefined));
   const newType = untrack(() => (entry.kind === 'new' ? entry.type : 'expense'));
@@ -73,7 +73,7 @@
       };
     }
     if (refundFor) {
-      // Сумма — сколько ещё не вернули в валюте покупки.
+      // The amount: how much is not refunded yet, in the purchase's currency.
       const cur = m.accountById.get(refundFor.account)?.currency ?? '';
       const left = -refundFor.amount - (refundedByCurrency(m, refundFor).get(cur) ?? 0);
       return {
@@ -102,12 +102,12 @@
   let note = $state(init.note);
   let counterparty = $state(init.counterparty);
   let tags = $state<string[]>(init.tags);
-  // За какой месяц операция, у оплаты на несколько месяцев — первый из них. Пусто — по правилу payrollMonth;
-  // в файл пишется, только если отличается.
+  // The month the transaction is for; for a payment over several months, the first of them. Empty: by the payrollMonth rule;
+  // written to the file only when it differs.
   let period = $state(init.period);
-  // На сколько месяцев оплата (колонка months), строкой из поля ввода. Пусто — один.
+  // How many months the payment is for (the months column), as typed. Empty: one.
   let spanStr = $state(init.span);
-  // Покупка, за которую возврат: id в колонке refund_of. Пишется, только пока это возврат (расход с плюсом).
+  // The purchase this refunds: its id in the refund_of column. Written only while this is a refund (a positive expense).
   let link = $state(init.link);
   let tried = $state(false);
   let picking = $state(false);
@@ -120,16 +120,16 @@
   const validDate = $derived(/^\d{4}-\d{2}-\d{2}$/.test(date));
   const isRefund = $derived(type === 'expense' && flip);
   const ruleMonth = $derived(validDate && type !== 'transfer' && category ? payrollMonth(date, type, category) : '');
-  // Месяц, если period пустой: по правилу зарплаты, а пока категории нет — месяц даты.
+  // The month when period is empty: by the salary rule, and the date's month while there is no category.
   const baseMonth = $derived(ruleMonth || (validDate ? date.slice(0, 7) : ''));
   const span = $derived(spanOf(spanStr));
-  // Возврат за покупку без своих period и months делится по месяцам, как покупка.
+  // A refund without its own period and months is spread over months like its purchase.
   const inherits = $derived(isRefund && !!link && !init.period && !init.span);
-  // Другой месяц или несколько месяцев — у расходов, кроме налогов: у них свой выбор месяца.
+  // Another month or several months: for expenses other than taxes, which have their own month choice.
   const spreadable = $derived(type === 'expense' && !(category && isPayroll(type, category)) && !inherits);
   let spreadOpen = $state(!!init.period || spanOf(init.span) > 1);
-  // Выбор месяца — у зарплаты и налогов: у них правило может ошибиться (отпускные наперёд). И у дохода,
-  // где месяц уже записан в period: без выбора правка молча стёрла бы его.
+  // The month choice: for salary and taxes, where the rule can be wrong (holiday pay in advance). And for income
+  // whose month is already written in period: without the choice an edit would silently erase it.
   const pickMonth = $derived(!!ruleMonth && !!category && (isPayroll(type, category) || (!!init.period && !spreadable)));
   const monthChoices = $derived.by(() => {
     if (!validDate) return [];
@@ -149,7 +149,7 @@
   const sameCurrency = $derived(!acc || !toAcc || acc.currency === toAcc.currency);
 
   const purchase = $derived(link ? m.txnById.get(link) : undefined);
-  // Покупка, открытая на правку: вместо переключателя «Возврат» у неё кнопка «Вернуть» и список возвратов.
+  // A purchase opened for editing: instead of the «Возврат» switch it has a «Вернуть» button and its list of refunds.
   const isPurchase = $derived(!!txn && txn.type === 'expense' && txn.amount < 0 && type === 'expense' && !flip);
   const ownRefunds = $derived(txn ? (m.refunds.get(txn.id) ?? []) : []);
   const txnTitle = (t: Txn) => t.note || categoryLabel(m, t.category);
@@ -158,14 +158,14 @@
   function usable(a: Account, forTransfer: boolean, current: string | null) {
     if (a.id === current) return true;
     if (a.archived) return false;
-    // Долги и имущество меняются только переводами: доходов и расходов на них не бывает.
+    // Debts and assets change only by transfers: they have no income or expenses.
     return forTransfer || (a.kind !== 'debt' && a.kind !== 'asset');
   }
   const aside = (a: Account) => Number(a.kind === 'debt' || a.kind === 'asset');
   const accountsFor = (forTransfer: boolean, current: string | null) =>
     m.accounts.filter((a) => usable(a, forTransfer, current)).sort((a, b) => aside(a) - aside(b) || a.index - b.index);
 
-  // При смене типа: категория должна подходить по типу.
+  // When the type changes, the category must fit the type.
   function setType(t: FlowType) {
     if (t === type) return;
     const was = type;
@@ -334,7 +334,7 @@
     ['income', 'Доход'],
     ['transfer', 'Перевод'],
   ];
-  // Знак суммы: минус — деньги ушли, плюс — пришли.
+  // The amount's sign: minus means money went out, plus means it came in.
   const negative = $derived(type === 'expense' ? !flip : type === 'income' ? flip : true);
 </script>
 

@@ -1,5 +1,5 @@
-// Иконки категорий: имя из колонки icon в categories.csv → контурная иконка Lucide (ISC).
-// Здесь только набор иконок, какой категории какая — решают данные. Новое имя — добавить сюда.
+// Category icons: a name from the icon column of categories.csv → a Lucide outline icon (ISC).
+// Only the icon set is here; which category gets which is up to the data. A new name: add it here.
 
 import {
   Activity,
@@ -121,7 +121,7 @@ const NODES: Record<string, IconNode> = {
 const esc = (v: string | number) => String(v).replaceAll('&', '&amp;').replaceAll('"', '&quot;');
 const cache = new Map<string, string>();
 
-/** Разметка иконки для вставки в <svg viewBox="0 0 24 24">; пустая строка — такой иконки нет. */
+/** Icon markup to put into <svg viewBox="0 0 24 24">; an empty string means there is no such icon. */
 export function categoryIconSvg(name: string): string {
   const hit = cache.get(name);
   if (hit !== undefined) return hit;

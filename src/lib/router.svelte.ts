@@ -1,5 +1,5 @@
-// Навигация через hash: #/ops?account=mono-eur. Работает на GitHub Pages без настроек сервера.
-// Без адреса открываются операции: чаще всего приложение открывают, чтобы записать расход.
+// Hash navigation: #/ops?account=mono-eur. Works on GitHub Pages with no server setup.
+// Without an address, transactions open: the app is opened most often to record an expense.
 
 const HOME = '/ops';
 

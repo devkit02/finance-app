@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Кнопка фильтра в шапке: подсвечена, когда что-то выбрано, в кружке — сколько условий.
+  // The filter button in the header: lit when something is picked, with the number of conditions in a circle.
 
   import Icon from './Icon.svelte';
 

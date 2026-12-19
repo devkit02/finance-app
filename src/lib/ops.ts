@@ -1,7 +1,7 @@
-// Очередь хранит не копии файлов, а действия над строками по id. Перед отправкой действие
-// применяется к свежей версии файла, поэтому чужие правки (руками, ИИ, скриптом) не затираются.
-// Повторное применение безопасно: добавление с уже существующим id и удаление отсутствующей
-// строки ничего не меняют.
+// The queue keeps not copies of files but actions on rows by id. Before sending, an action
+// is applied to the fresh version of the file, so other edits (by hand, by an AI, by a script) are not overwritten.
+// Applying again is safe: adding an id that already exists, or deleting a missing
+// row, changes nothing.
 
 import { insertLine, removeRange, replaceRange, rowLine, type Row } from './csv';
 import { ACCOUNTS_PATH, ASSETS_PATH, BUDGETS_PATH, TXN_COLUMNS, table, txnPath, txnPaths, type Files } from './model';
@@ -9,7 +9,7 @@ import { ACCOUNTS_PATH, ASSETS_PATH, BUDGETS_PATH, TXN_COLUMNS, table, txnPath, 
 interface OpBase {
   opId: string;
   createdAt: number;
-  /** Сообщение коммита. */
+  /** Commit message. */
   message: string;
 }
 
@@ -20,16 +20,16 @@ export type Op =
   | (OpBase & { kind: 'edit'; id: string; changes: Row })
   | (OpBase & { kind: 'delete'; id: string })
   | (OpBase & { kind: 'reorderAccounts'; order: string[] })
-  // Новый счёт и его начальный остаток одним коммитом.
+  // A new account and its opening balance in one commit.
   | (OpBase & { kind: 'addAccount'; row: Row; opening?: Row })
-  // Пересчёт имущества одним коммитом: строки потери стоимости заменяются целиком, оценка записывается в assets.csv.
+  // An asset recalculation in one commit: loss of value rows are replaced as a whole, the estimate is written to assets.csv.
   | (OpBase & { kind: 'asset'; account: string; categories: string[]; rows: Row[]; estimate?: Row })
   // A market value estimate of an investment account: one row in assets.csv.
   | (OpBase & { kind: 'estimate'; row: Row })
   // A category's budget in budgets.csv: set (row) or removed (null).
   | (OpBase & { kind: 'budget'; category: string; row: Row | null });
 
-/** Действие, каким его ставят в очередь: id и время очередь даёт сама. */
+/** An action as it is queued: the queue gives it an id and a time itself. */
 export type NewOp = WithoutId<Op>;
 type WithoutId<T> = T extends unknown ? Omit<T, 'opId' | 'createdAt'> : never;
 
@@ -55,7 +55,7 @@ function headerFor(files: Files): string[] {
   return TXN_COLUMNS;
 }
 
-/** Вставка по дате и времени: после последней строки, которая не позже новой. */
+/** Insert by date and time: after the last row that is not later than the new one. */
 function insertSorted(text: string, path: string, header: string[], row: Row): string {
   if (!text) text = header.join(',') + '\n';
   const t = table(path, text);
@@ -148,7 +148,7 @@ export function applyOp(files: Files, op: Op): ApplyResult {
       if (!text) return { status: 'conflict', reason: 'нет accounts.csv' };
       const t = table(ACCOUNTS_PATH, text);
       if (t.rows.some((r) => r.values.id === op.row.id)) return { status: 'noop' };
-      // Новый счёт встаёт после последнего действующего, перед архивными.
+      // A new account goes after the last active one, before the archived ones.
       const lastActive = [...t.rows].reverse().find((r) => r.values.status !== 'archived');
       let cur: Files = { ...files, [ACCOUNTS_PATH]: insertLine(text, lastActive ? lastActive.end : t.bodyStart, rowLine(t.header, op.row)) };
       if (op.opening) {
@@ -186,7 +186,7 @@ export function applyOp(files: Files, op: Op): ApplyResult {
         cur = out;
       }
       const keep = new Set(op.rows.map((r) => r.id));
-      // Ранние версии хранили одну категорию в поле category.
+      // Early versions kept one category in the category field.
       const cats = new Set(op.categories ?? [(op as unknown as { category: string }).category]);
       const stale: string[] = [];
       for (const path of txnPaths(cur)) {
@@ -208,7 +208,7 @@ export function applyOp(files: Files, op: Op): ApplyResult {
   }
 }
 
-/** Применить очередь к снимку для показа. Конфликтные и пустые действия пропускаются. */
+/** Apply the queue to a snapshot for display. Conflicting and empty actions are skipped. */
 export function applyAll(files: Files, ops: Op[]): Files {
   let cur = files;
   for (const op of ops) {

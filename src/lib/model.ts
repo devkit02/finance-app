@@ -1,5 +1,5 @@
-// Модель данных из CSV-файлов репозитория с данными. Формат описан в его README.
-// Названия счетов, категорий и тегов приходят только из данных, в коде их нет.
+// The data model built from the CSV files of the data repository. The format is described in its README.
+// Account, category and tag names come only from the data; the code has none of them.
 
 import { readTable, type Row, type Table } from './csv';
 import { addDays, parseCents, shiftMonth } from './format';
@@ -40,7 +40,7 @@ export function txnPath(date: string): string {
 
 export type AccountKind = 'bank' | 'cash' | 'savings' | 'investment' | 'debt' | 'asset' | string;
 
-/** Свободные деньги: банк, наличные, конверты. Только они входят во «Всего на счетах». */
+/** Free money: bank, cash, envelopes. Only these count in «Всего на счетах». */
 export function isMoneyAccount(a: Account): boolean {
   return !isHolding(a) && a.kind !== 'debt';
 }
@@ -52,12 +52,12 @@ export function accountRoute(a: Account): { path: string; params: Record<string,
   return { path: '/ops', params: { account: a.id } };
 }
 
-/** Вложения и имущество: брокерский счёт и вещи. В капитал входят, во «Всего на счетах» — нет. */
+/** Investments and assets: the broker account and things. They count in net worth, not in «Всего на счетах». */
 export function isHolding(a: Account): boolean {
   return a.kind === 'investment' || a.kind === 'asset';
 }
 export type TxnType = 'expense' | 'income' | 'transfer' | 'opening';
-/** Расход, доход или перевод: то, что вводят руками. Начальный остаток ставится вместе с новым счётом. */
+/** Expense, income or transfer: what is entered by hand. An opening balance is set together with a new account. */
 export type FlowType = Exclude<TxnType, 'opening'>;
 
 export interface Account {
@@ -70,7 +70,7 @@ export interface Account {
   index: number;
 }
 
-/** Налоги с дохода: в аналитике и на капитале вычитаются из доходов, а не считаются тратами. В данных это расходы. */
+/** Taxes on income: analytics and capital subtract them from income rather than count them as spending. In the data they are expenses. */
 export const TAX_CATEGORY = 'taxes';
 export function isTaxCategory(id: string): boolean {
   return id === TAX_CATEGORY || id.startsWith(TAX_CATEGORY + '.');
@@ -82,7 +82,7 @@ export interface Category {
   type: 'expense' | 'income';
   archived: boolean;
   rule: string;
-  /** Имя иконки из колонки icon, пусто — без иконки. */
+  /** Icon name from the icon column; empty means no icon. */
   icon: string;
   parentId: string | null;
   children: string[];
@@ -112,21 +112,21 @@ export interface Txn {
   counterparty: string;
   note: string;
   tags: string[];
-  /** Id покупки, за которую этот возврат (колонка refund_of); пусто — не возврат за конкретную покупку. */
+  /** Id of the purchase this refunds (the refund_of column); empty when it is not a refund for a particular purchase. */
   refundOf: string;
-  /** Месяц, за который операция («2026-10»): колонка period; у возврата за покупку — месяц покупки; иначе правило payrollMonth.
-   *  У оплаты на несколько месяцев — первый из них. */
+  /** The month the transaction is for («2026-10»): the period column; for a refund, the purchase's month; else the payrollMonth rule.
+   *  For a payment over several months, the first of them. */
   month: string;
-  /** На сколько месяцев операция, начиная с month: колонка months; у возврата за покупку — как у покупки; иначе 1. */
+  /** How many months the transaction covers, starting with month: the months column; for a refund, as its purchase; else 1. */
   span: number;
-  /** Дата для аналитики: сама date, если она в month, иначе последний (или первый) день month. */
+  /** The date for analytics: date itself if it falls in month, else month's last (or first) day. */
   adate: string;
   row: Row;
-  /** Изменение ещё не отправлено в репозиторий. */
+  /** The change is not sent to the repository yet. */
   pending: boolean;
-  /** Дата позже сегодняшней: например, потеря стоимости имущества за будущий месяц. */
+  /** A date after today: e.g. an asset's loss of value for a future month. */
   future: boolean;
-  /** Порядковый номер в общей хронологии. */
+  /** Position in the overall chronology. */
   seq: number;
 }
 
@@ -139,7 +139,7 @@ export interface Estimate {
   balance: number;
 }
 
-/** Строка assets.csv: событие, по которому считается стоимость имущества. */
+/** A row of assets.csv: an event the asset's value is calculated from. */
 export interface AssetEvent {
   account: string;
   date: string;
@@ -160,23 +160,23 @@ export interface Model {
   categoryById: Map<string, Category>;
   tags: Tag[];
   tagById: Map<string, Tag>;
-  /** Все транзакции от старых к новым: настоящие строки, по ним балансы и список транзакций. */
+  /** All transactions, oldest first: the real rows, used for balances and the transactions list. */
   txns: Txn[];
-  /** Транзакции для аналитики, капитала и прогноза: оплата на несколько месяцев заменена частями,
-   *  по одной на месяц, у каждой своя сумма, month и adate. Остальные — те же объекты, что в txns. */
+  /** Transactions for analytics, capital and the projection: a payment over several months is replaced by parts,
+   *  one per month, each with its own amount, month and adate. The rest are the same objects as in txns. */
   atxns: Txn[];
   txnById: Map<string, Txn>;
-  /** Возвраты за покупку по её id, от старых к новым. */
+  /** Refunds for a purchase by its id, oldest first. */
   refunds: Map<string, Txn[]>;
-  /** Балансы на сегодня: операции будущих дат не учитываются. */
+  /** Balances as of today: transactions with future dates don't count. */
   balances: Map<string, number>;
   txnHeader: string[];
   assetEvents: AssetEvent[];
   /** Market value estimates of investment accounts by account id, oldest first. */
   estimates: Map<string, Estimate[]>;
-  /** Самая ранняя дата для аналитики (adate): зарплата может относиться к месяцу раньше первой записи. */
+  /** The earliest date for analytics (adate): a salary can belong to a month before the first record. */
   firstDate: string;
-  /** Строки projection.csv как есть; разбирает их lib/projection. */
+  /** Rows of projection.csv as they are; lib/projection parses them. */
   projectionRows: Row[];
   /** Monthly budgets from budgets.csv, in file order. */
   budgets: Budget[];
@@ -193,7 +193,7 @@ export interface Budget {
 
 const tableCache = new Map<string, { text: string; table: Table }>();
 
-/** Разбор файла с запоминанием: один и тот же текст не разбирается повторно. */
+/** Parse a file with memoization: the same text is not parsed twice. */
 export function table(path: string, text: string): Table {
   const hit = tableCache.get(path);
   if (hit && hit.text === text) return hit.table;
@@ -298,7 +298,7 @@ export function buildModel(files: Files, pendingIds: Set<string>, today: string)
       });
     }
   }
-  // Файлы уже упорядочены, но сортировка страхует от ручных правок не по порядку.
+  // The files are already in order, but sorting guards against manual edits out of order.
   txns.sort((a, b) => (a.date === b.date ? (a.time < b.time ? -1 : a.time > b.time ? 1 : 0) : a.date < b.date ? -1 : 1));
   txns.forEach((t, i) => (t.seq = i));
   const txnById = new Map(txns.map((t) => [t.id, t]));
@@ -308,8 +308,8 @@ export function buildModel(files: Files, pendingIds: Set<string>, today: string)
     t.month = ownPeriod(t) ? t.row.period : payrollMonth(t.date, t.type, t.category);
     t.span = ownSpan(t);
   }
-  // Возврат за покупку считается в месяцах покупки: покупка как будто стоила меньше.
-  // Свои period или months у возврата важнее.
+  // A refund counts in the purchase's months: as if the purchase had cost less.
+  // A refund's own period or months take precedence.
   const refunds = new Map<string, Txn[]>();
   for (const t of txns) {
     const p = refundTarget(t, txnById);
@@ -421,27 +421,27 @@ export function feePart(t: Txn): Txn {
   return { ...t, type: 'expense', amount: -t.fee, category: t.category || FEE_CATEGORY, toAccount: '', toAmount: 0, fee: 0, span: 1 };
 }
 
-/** Число месяцев из колонки months: целое от 2 до 120, иначе 1. */
+/** The number of months from the months column: an integer from 2 to 120, else 1. */
 export function spanOf(s: string | undefined): number {
   const n = Number(s);
   return Number.isInteger(n) && n > 1 && n <= 120 ? n : 1;
 }
 
-/** Сумма поровну на n частей в целых копейках: лишние копейки — в первые части. */
+/** An amount split evenly into n parts in whole cents: the extra cents go to the first parts. */
 function splitCents(cents: number, n: number): number[] {
   const base = Math.trunc(cents / n);
   const rest = cents - base * n;
   return Array.from({ length: n }, (_, k) => base + (k < Math.abs(rest) ? Math.sign(rest) : 0));
 }
 
-/** Покупка, за которую этот возврат: только расход с плюсом за расход с минусом. Связь с чем-то другим не учитывается. */
+/** The purchase this refunds: only a positive expense for a negative one. A link to anything else is ignored. */
 function refundTarget(t: Txn, byId: Map<string, Txn>): Txn | undefined {
   if (!t.refundOf || t.type !== 'expense' || t.amount <= 0) return undefined;
   const p = byId.get(t.refundOf);
   return p && p.type === 'expense' && p.amount < 0 ? p : undefined;
 }
 
-/** Сколько вернули за покупку, по валютам счетов, куда пришли деньги. */
+/** How much was refunded for a purchase, by the currencies of the accounts the money came to. */
 export function refundedByCurrency(m: Model, purchase: Txn): Map<string, number> {
   const out = new Map<string, number>();
   for (const r of m.refunds.get(purchase.id) ?? []) {
@@ -451,17 +451,17 @@ export function refundedByCurrency(m: Model, purchase: Txn): Map<string, number>
   return out;
 }
 
-/** Зарплата. Её, как и налоги, приложение считает за месяц, когда она заработана. */
+/** Salary. Like taxes, the app counts it for the month it was earned in. */
 export const SALARY_CATEGORY = 'salary';
 
-/** Месяц, за который операция, если в period пусто. Зарплата и налоги, пришедшие до 15-го числа, —
- *  за прошлый месяц: основную часть зарплаты платят в начале следующего месяца, аванс — во второй половине своего. */
+/** The month a transaction is for when period is empty. Salary and taxes that came before the 15th are
+ *  for the previous month: the main part of the salary is paid early the next month, the advance in the second half of its own. */
 export function payrollMonth(date: string, type: string, category: string): string {
   const own = date.slice(0, 7);
   return isPayroll(type, category) && Number(date.slice(8, 10)) <= 15 ? shiftMonth(own, -1) : own;
 }
 
-/** Зарплата или налог: операция, у которой есть месяц «за который». */
+/** Salary or tax: a transaction that has a month it is «for». */
 export function isPayroll(type: string, category: string): boolean {
   return (
     (type === 'income' && (category === SALARY_CATEGORY || category.startsWith(SALARY_CATEGORY + '.'))) ||
@@ -469,19 +469,19 @@ export function isPayroll(type: string, category: string): boolean {
   );
 }
 
-/** date, если она в месяце month; иначе последний день month (month раньше) или первый (month позже). */
+/** date if it falls in month; else month's last day (month is earlier) or first day (month is later). */
 function dateInMonth(date: string, month: string): string {
   const own = date.slice(0, 7);
   if (own === month) return date;
   return own > month ? addDays(shiftMonth(month, 1) + '-01', -1) : month + '-01';
 }
 
-/** Конечные категории, куда можно записывать. */
+/** Leaf categories, the ones transactions can be recorded in. */
 export function isLeaf(c: Category): boolean {
   return c.children.length === 0;
 }
 
-/** Путь категории для показа: «Еда → Продукты». */
+/** A category's path for display: «Еда → Продукты». */
 export function categoryLabel(m: Model, id: string, sep = ' → '): string {
   const c = m.categoryById.get(id);
   if (!c) return id;
@@ -489,7 +489,7 @@ export function categoryLabel(m: Model, id: string, sep = ' → '): string {
   return p ? p.name + sep + c.name : c.name;
 }
 
-/** Верхняя категория (группа) для конечной. */
+/** The top category (group) of a leaf. */
 export function topCategory(m: Model, id: string): Category | undefined {
   let c = m.categoryById.get(id);
   while (c?.parentId) {

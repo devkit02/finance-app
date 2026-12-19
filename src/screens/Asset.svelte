@@ -1,6 +1,6 @@
 <script lang="ts">
-  // Экран имущества: во что обошлось снижение стоимости, оценка, графики стоимости, вложенного и снижения по месяцам.
-  // Новая оценка пересчитывает все строки снижения стоимости с покупки и сохраняет их одним коммитом.
+  // The asset screen: what the loss of value cost, the estimate, charts of value, money put in and monthly loss.
+  // A new estimate recalculates all loss of value rows since purchase and saves them in one commit.
 
   import AssetChart from '../components/AssetChart.svelte';
   import Header from '../components/Header.svelte';
@@ -34,7 +34,7 @@
 
   const want = $derived(plan && curve ? derivedRows(m, plan, curve) : []);
   const savedDiff = $derived(plan && saved && !app.outbox.some((o) => o.kind === 'asset') ? diffDerived(m, plan, derivedRows(m, plan, saved)) : null);
-  // Без оценки строки ещё не ставились: их запишет первая оценка.
+  // Without an estimate no rows were written yet: the first estimate writes them.
   const stale = $derived(!!saved?.estimate && !!savedDiff && savedDiff.added + savedDiff.changed + savedDiff.removed > 0);
 
   const own = $derived(plan ? ownRows(m, plan) : []);
@@ -43,10 +43,10 @@
   const facts = $derived.by(() => {
     if (!plan || !curve) return null;
     const past = want.filter((d) => d.date <= today);
-    // Снижение стоимости моей доли: потеря при покупке, ступеньки первого числа и разница между вложенным
-    // и долей в цене покупки — вложил больше, значит и потерял больше.
+    // The loss of value of my share: the loss at purchase, the steps on the 1st, and the difference between money put in
+    // and the share of the purchase price: put in more, lost more.
     const market = past.filter((d) => d.kind === 'drop' || d.kind === 'month' || d.kind === 'buy').reduce((s, d) => s + d.amount, 0);
-    // Выгода или потеря при смене доли: разница между заплаченным и рыночной стоимостью доли.
+    // Gain or loss when the share changes: the difference between what was paid and the share's market value.
     const extras = past
       .filter((d) => d.kind === 'share')
       .map((d) => {
@@ -59,7 +59,7 @@
     const gain = all.filter((a) => a > 0).reduce((s, a) => s + a, 0);
     const next = want.find((d) => d.kind === 'month' && d.date > today);
     const yearly = curve.q === null ? null : 1 - curve.q ** 12;
-    // Сколько стоимость целиком теряет в деньгах за первый год и за последний год прогноза.
+    // How much the whole value loses in money in the first year and in the last year of the projection.
     const lastYear = curve.horizon.slice(0, 4);
     const k = monthIndex(plan, lastYear + '-01-01');
     const lossFirst = Math.round(valueAt(curve, 0) - valueAt(curve, 12));
@@ -77,7 +77,7 @@
       while (j < sorted.length && sorted[j].t.date.slice(0, 7) <= mo) acc += sorted[j++].delta;
       return acc;
     });
-    // Столбики — снижение рыночной стоимости доли, выгода при смене доли — отдельной отметкой.
+    // Bars: the loss of the share's market value; a gain when the share changes is a separate mark.
     const loss = new Map<string, number>();
     const gain = new Map<string, number>();
     for (const d of want) {

@@ -30,11 +30,11 @@
   const conv = (cents: number, from: string) => rates.convert(cents, from, cur, app.today) ?? 0;
   const tracks = $derived(assetTracks(m));
 
-  // Брокерские счета: на них идёт всё отложенное.
+  // Broker accounts: all savings go to them.
   const investAccounts = $derived(m.accounts.filter((a) => a.kind === 'investment' && !a.archived));
   const investName = $derived(investAccounts.length === 1 ? investAccounts[0].name : 'вложений');
 
-  // Рост зарплаты, инфляция и доходность, % в год: по умолчанию из файла, на экране можно поменять (хранится на устройстве).
+  // Salary growth, inflation and return, % a year: from the file by default, changeable on screen (kept on the device).
   type KnobKey = 'forecastGrowth' | 'forecastInflation' | 'forecastReturn';
   const pct = (g: number) => Math.round(g * 1000) / 10;
   const knobs = $derived.by(() => {
@@ -55,7 +55,7 @@
   const changed = $derived(knobs.some((k) => k.value !== k.file));
   const pctText = (v: number) => `${v}%`;
 
-  // Факт: капитал на конец каждого месяца с первой записи.
+  // Actual: net worth at the end of each month since the first record.
   const actual = $derived.by(() => {
     if (!rates.data || !m.txns.length) return [];
     return netWorthSeries(m, (c, from, date) => rates.convert(c, from, cur, date), monthList(m.firstDate.slice(0, 7), thisMonth));
@@ -64,7 +64,7 @@
   // From the end of the last full month.
   const start = $derived(shiftMonth(thisMonth, -1));
   const until = $derived(p?.until ?? '');
-  // «К концу 2029 года», а если прогноз кончается не в декабре — «На конец: Июнь 2029».
+  // «К концу 2029 года», or «На конец: Июнь 2029» when the projection doesn't end in December.
   const endLabel = $derived(
     until.endsWith('-12') ? `К концу ${until.slice(0, 4)} года` : until ? `На конец: ${formatMonth(until)}` : '',
   );
@@ -90,12 +90,12 @@
     };
   });
 
-  // Месяц по прогнозу: редкие платежи — в среднем за месяц.
+  // A projected month: rare payments as their monthly average.
   const month = $derived.by(() => {
     if (!p) return null;
     const income = p.items.filter((i) => i.kind === 'income').reduce((s, i) => s + perMonth(i, conv), 0);
     const expense = p.items.filter((i) => i.kind === 'expense').reduce((s, i) => s + perMonth(i, conv), 0);
-    // Имущество за первый год прогноза дешевеет в среднем на столько в месяц.
+    // The assets' average monthly loss of value in the projection's first year.
     const decline = tracks.map((t) => ({
       name: t.plan.account.name,
       amount:
@@ -103,14 +103,14 @@
         12,
     }));
     const declineSum = decline.reduce((s, d) => s + d.amount, 0);
-    // Доход брокерских счетов — в среднем за первый год.
+    // The broker accounts' income, averaged over the first year.
     const year = points.slice(1, 13);
     const gain = year.length ? year.reduce((s, x) => s + x.gain, 0) / year.length : 0;
     const save = income - expense;
     return { income, expense, save, decline, declineSum, gain, grow: save + gain - declineSum };
   });
 
-  // Факт за последние 3 полных месяца: траты без налогов и без снижения стоимости имущества.
+  // Actual for the last 3 full months: spending without taxes and without the assets' loss of value.
   const factMonths = $derived([shiftMonth(thisMonth, -3), shiftMonth(thisMonth, -1)]);
   const declineCats = $derived(new Set(tracks.flatMap((t) => [...t.plan.categories])));
   const fact = $derived.by(() => {
@@ -154,7 +154,7 @@
     }
     return [...map.values()].sort((a, b) => b.plan - a.plan);
   });
-  // Факт только по статьям прогноза: разовые траты вроде переезда в прогноз не входят и здесь не считаются.
+  // Actual only for the projection's items: one-offs like the relocation are not in the projection and don't count here.
   const factTotal = $derived(groups.reduce((s, g) => s + g.fact, 0));
 
   let open = $state<Set<string>>(new Set());
@@ -170,7 +170,7 @@
     it.every === 12 ? 'раз в год' : it.every === 6 ? 'раз в полгода' : `раз в ${it.every} мес.`;
   const native = (it: ProjItem) => formatMoney(it.amount, it.currency, { cents: 'never' });
   const approx = (it: ProjItem) => (it.currency !== cur ? ` ≈ ${money(conv(it.amount, it.currency))}` : '');
-  // Под статьёй: как часто и сколько за раз, если не каждый месяц, и откуда цифра.
+  // Under an item: how often and how much each time if not monthly, and where the number comes from.
   const caption = (it: ProjItem) => (it.every > 1 ? `${often(it)} ${native(it)}${approx(it)}. ` : '') + it.source;
   const factLabel = $derived(`${formatMonth(factMonths[0], false).toLowerCase()} – ${formatMonth(factMonths[1]).toLowerCase()}`);
 </script>
