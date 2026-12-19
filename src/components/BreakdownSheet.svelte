@@ -42,9 +42,18 @@
   const total = $derived(rows.reduce((s, r) => s + r.v, 0));
   const money = (v: number) => formatMoney(v, currency, { cents: Math.abs(v) < 1000 ? 'always' : 'never' });
 
+  const accName = (id: string) => {
+    const a = m.accountById.get(id);
+    return a ? `${a.name} ${a.currency}` : id;
+  };
+  // A transfer's fee is counted on its own: it is named after the transfer.
+  const name = (t: Txn, real: Txn) =>
+    real.type === 'transfer' ? 'Комиссия: ' + (real.note || `${accName(real.account)} → ${accName(real.toAccount)}`) : t.note || categoryLabel(m, t.category);
+
   function details(t: Txn, real: Txn): string {
     const parts = [formatDateShort(t.date)];
     const cur = m.accountById.get(t.account)?.currency ?? '';
+    if (real.type === 'transfer') parts.push('перевод ' + formatMoney(-real.amount, cur));
     if (real.span > 1) {
       parts.push(`часть ${monthsBetween(real.month, t.month) + 1} из ${real.span}`);
       parts.push('всего ' + formatMoney(real.amount, cur));
@@ -65,7 +74,7 @@
     {#each rows as { t, v, real }, i (t.id + ':' + t.month + ':' + i)}
       <button class="row" onclick={() => ui.openEdit(real)}>
         <span class="main">
-          <span class="title">{t.note || categoryLabel(m, t.category)}</span>
+          <span class="title">{name(t, real)}</span>
           <span class="sub">{details(t, real)}</span>
         </span>
         <span class="num amount" class:pos={sign === -1 && v < 0}>{money(v)}</span>

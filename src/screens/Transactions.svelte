@@ -8,7 +8,7 @@
   import TypeMark from '../components/TypeMark.svelte';
   import { filterChips, filterParams, matcher, parseFilter, type Filter } from '../lib/filter';
   import { formatDay, formatMoney, plural } from '../lib/format';
-  import type { Txn } from '../lib/model';
+  import { feePart, type Txn } from '../lib/model';
   import { rates } from '../lib/rates.svelte';
   import { router } from '../lib/router.svelte';
   import { app } from '../lib/store.svelte';
@@ -40,7 +40,8 @@
   const summary = $derived.by(() => {
     if (!chips.length || (chips.length === 1 && account)) return null;
     const cur = (t: Txn) => m.accountById.get(t.account)?.currency ?? '';
-    const flows = filtered.filter((t) => !t.future && (t.type === 'expense' || t.type === 'income'));
+    // A transfer's fee is an expense.
+    const flows = filtered.flatMap((t) => (t.future ? [] : t.type === 'expense' || t.type === 'income' ? [t] : t.fee ? [feePart(t)] : []));
     if (!flows.length) return null;
     const curs = new Set(flows.map(cur));
     const one = curs.size === 1 ? [...curs][0] : null;
@@ -63,7 +64,7 @@
     const map = new Map<string, number>();
     let bal = 0;
     for (const t of m.txns) {
-      if (t.account === id) bal += t.amount;
+      if (t.account === id) bal += t.amount - t.fee;
       if (t.toAccount === id) bal += t.toAmount;
       if (t.account === id || t.toAccount === id) map.set(t.id, bal);
     }

@@ -18,7 +18,7 @@ export function describeRow(m: Model, r: Row): string {
   const note = r.note ? `: ${r.note}` : '';
   switch (r.type) {
     case 'transfer':
-      return `Перевод ${acc(m, r.account)} → ${acc(m, r.to_account)}, ${money(m, r.amount, r.account)} → ${money(m, r.to_amount, r.to_account)}${note}`;
+      return `Перевод ${acc(m, r.account)} → ${acc(m, r.to_account)}, ${money(m, r.amount, r.account)} → ${money(m, r.to_amount, r.to_account)}${r.fee ? `, комиссия ${money(m, r.fee, r.account)}` : ''}${note}`;
     case 'income':
       return `Доход ${money(m, r.amount, r.account)}, ${acc(m, r.account)}, ${categoryLabel(m, r.category)}${note}`;
     case 'expense': {

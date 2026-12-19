@@ -21,15 +21,19 @@
 
   // Возврат без описания называется по покупке, за которую он.
   const purchase = $derived(t.refundOf && t.amount > 0 ? m.txnById.get(t.refundOf) : undefined);
+  // A transfer's category is the category of its fee, not a name for it.
   const title = $derived(
     t.note ||
       (purchase ? 'Возврат: ' + (purchase.note || m.categoryById.get(purchase.category)?.name || '') : '') ||
-      cat?.name ||
-      (isTransfer ? 'Перевод' : t.type === 'opening' ? 'Начальный остаток' : ''),
+      (isTransfer ? 'Перевод' : cat?.name) ||
+      (t.type === 'opening' ? 'Начальный остаток' : ''),
   );
 
   const subtitle = $derived.by(() => {
-    if (isTransfer) return `${acc?.name ?? t.account} ${acc?.currency ?? ''} → ${toAcc?.name ?? t.toAccount} ${toAcc?.currency ?? ''}`;
+    if (isTransfer) {
+      const route = `${acc?.name ?? t.account} ${acc?.currency ?? ''} → ${toAcc?.name ?? t.toAccount} ${toAcc?.currency ?? ''}`;
+      return t.fee ? `${route} · комиссия ${formatMoney(t.fee, acc?.currency ?? '')}` : route;
+    }
     const parts: string[] = [];
     if ((t.note || purchase) && cat) parts.push(cat.name);
     if (!account) parts.push(acc ? `${acc.name} ${acc.currency}` : t.account);
@@ -47,7 +51,8 @@
   // Сумма с точки зрения выбранного счёта (для перевода — ушло или пришло).
   const shown = $derived.by(() => {
     if (isTransfer && account === t.toAccount) return { v: t.toAmount, cur: toAcc?.currency ?? '' };
-    return { v: t.amount, cur: acc?.currency ?? '' };
+    // From the sending account the fee went too.
+    return { v: account === t.account ? t.amount - t.fee : t.amount, cur: acc?.currency ?? '' };
   });
   const amountClass = $derived(
     isTransfer && !account ? 'muted' : shown.v > 0 && t.type !== 'opening' ? 'pos' : '',

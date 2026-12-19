@@ -194,7 +194,7 @@ export function netWorthSeries(
     while (i < txns.length && txns[i].date <= end) {
       const t = txns[i++];
       if (t.future) continue;
-      bal.set(t.account, (bal.get(t.account) ?? 0) + t.amount);
+      bal.set(t.account, (bal.get(t.account) ?? 0) + t.amount - t.fee);
       if (t.toAccount) bal.set(t.toAccount, (bal.get(t.toAccount) ?? 0) + t.toAmount);
     }
     let sum = 0;

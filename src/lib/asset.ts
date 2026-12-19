@@ -110,7 +110,7 @@ export function ownRows(m: Model, plan: AssetPlan): { t: Txn; delta: number }[] 
   const id = plan.account.id;
   return m.txns
     .filter((t) => (t.account === id || t.toAccount === id) && !isDerived(plan, t))
-    .map((t) => ({ t, delta: (t.account === id ? t.amount : 0) + (t.toAccount === id ? t.toAmount : 0) }));
+    .map((t) => ({ t, delta: (t.account === id ? t.amount - t.fee : 0) + (t.toAccount === id ? t.toAmount : 0) }));
 }
 
 const pct = (s: number) => `${Math.round(s * 1000) / 10}%`;

@@ -14,7 +14,7 @@ export const PROJECTION_PATH = 'projection.csv';
 export const TXN_DIR = 'transactions/';
 export const TXN_COLUMNS = [
   'id', 'date', 'time', 'type', 'account', 'amount', 'category',
-  'to_account', 'to_amount', 'counterparty', 'note', 'tags', 'period', 'months', 'refund_of',
+  'to_account', 'to_amount', 'fee', 'counterparty', 'note', 'tags', 'period', 'months', 'refund_of',
 ];
 
 export function isDataPath(path: string): boolean {
@@ -97,6 +97,9 @@ export interface Txn {
   category: string;
   toAccount: string;
   toAmount: number;
+  /** Transfers only: the fee in the account's currency, ≥ 0. Taken from the account on top of amount and counted
+   *  as an expense in category. */
+  fee: number;
   counterparty: string;
   note: string;
   tags: string[];
@@ -249,6 +252,7 @@ export function buildModel(files: Files, pendingIds: Set<string>, today: string)
         category: r.category,
         toAccount: r.to_account,
         toAmount: parseCents(r.to_amount),
+        fee: r.type === 'transfer' ? Math.abs(parseCents(r.fee ?? '')) : 0,
         counterparty: r.counterparty,
         note: r.note,
         tags: r.tags ? r.tags.split(';').filter(Boolean) : [],
@@ -292,6 +296,7 @@ export function buildModel(files: Files, pendingIds: Set<string>, today: string)
   for (const t of txns) {
     t.adate = dateInMonth(t.date, t.month);
     if (!firstDate || t.adate < firstDate) firstDate = t.adate;
+    if (t.fee) atxns.push(feePart(t));
     if (t.span === 1) atxns.push(t);
     else
       splitCents(t.amount, t.span).forEach((amount, k) => {
@@ -304,7 +309,7 @@ export function buildModel(files: Files, pendingIds: Set<string>, today: string)
   for (const a of accounts) balances.set(a.id, 0);
   for (const t of txns) {
     if (t.future) continue;
-    balances.set(t.account, (balances.get(t.account) ?? 0) + t.amount);
+    balances.set(t.account, (balances.get(t.account) ?? 0) + t.amount - t.fee);
     if (t.toAccount) balances.set(t.toAccount, (balances.get(t.toAccount) ?? 0) + t.toAmount);
   }
 
@@ -325,6 +330,13 @@ export function buildModel(files: Files, pendingIds: Set<string>, today: string)
     firstDate,
     projectionRows: files[PROJECTION_PATH] ? table(PROJECTION_PATH, files[PROJECTION_PATH]).rows.map((r) => r.values) : [],
   };
+}
+
+export const FEE_CATEGORY = 'fees';
+
+/** The fee of a transfer as an expense for analytics: same id, so a tap opens the transfer. */
+export function feePart(t: Txn): Txn {
+  return { ...t, type: 'expense', amount: -t.fee, category: t.category || FEE_CATEGORY, toAccount: '', toAmount: 0, fee: 0, span: 1 };
 }
 
 /** Число месяцев из колонки months: целое от 2 до 120, иначе 1. */

@@ -2,6 +2,8 @@
   // Entering and editing a transaction in a sheet. A new one opens as an expense with the keyboard for the amount,
   // the type is switched at the top. No account is preselected: it is always chosen explicitly.
   // Closing a form with unsaved input asks first.
+  // A transfer can carry its fee (column fee): taken from the sending account on top of the amount, an expense
+  // in the transfer's category. The category is guessed from the last such transfer between the same accounts.
   // A new expense or income can be split into categories (a dinner: my part and my partner's). Each part is a row
   // of its own with the same account, date, description and tags; the first one gets what is left of the total.
   // После неудачной попытки сохранить обязательные пустые поля подсвечиваются.
@@ -14,7 +16,7 @@
   import { describeRow } from '../lib/describe';
   import { focusAmount } from '../lib/keyboard';
   import { centsToInput, centsToStr, currencySymbol, formatDateShort, formatMoney, formatMonth, formatMonthSpan, localDate, localTime, parseUserAmount, plural, shiftMonth } from '../lib/format';
-  import { categoryLabel, isLeaf, isPayroll, newTxnId, payrollMonth, refundedByCurrency, spanOf, topCategory, type Account, type FlowType, type Txn } from '../lib/model';
+  import { FEE_CATEGORY, categoryLabel, isLeaf, isPayroll, newTxnId, payrollMonth, refundedByCurrency, spanOf, topCategory, type Account, type FlowType, type Txn } from '../lib/model';
   import { app } from '../lib/store.svelte';
   import { ui, type EntryState } from '../lib/ui.svelte';
   import CategoryPicker from './CategoryPicker.svelte';
@@ -47,6 +49,7 @@
     period: '',
     span: '',
     link: '',
+    fee: '',
   };
   const init: typeof blank = untrack(() => {
     if (txn) {
@@ -66,6 +69,7 @@
         period: txn.row.period ?? '',
         span: txn.row.months ?? '',
         link: txn.refundOf,
+        fee: txn.fee ? centsToInput(txn.fee) : '',
       };
     }
     if (refundFor) {
@@ -91,6 +95,7 @@
   let account = $state<string | null>(init.account);
   let toAccount = $state<string | null>(init.toAccount);
   let toAmountStr = $state(init.toAmount);
+  let feeStr = $state(init.fee);
   let category = $state<string | null>(init.category);
   let date = $state(init.date);
   let time = $state(init.time);
@@ -138,6 +143,7 @@
   const SPANS = [1, 2, 3, 6, 12];
   let spanOther = $state(!SPANS.includes(spanOf(init.span)));
   const toAmount = $derived(parseUserAmount(toAmountStr));
+  const fee = $derived(type === 'transfer' ? parseUserAmount(feeStr) : null);
   const acc = $derived(account ? m.accountById.get(account) : undefined);
   const toAcc = $derived(toAccount ? m.accountById.get(toAccount) : undefined);
   const sameCurrency = $derived(!acc || !toAcc || acc.currency === toAcc.currency);
@@ -162,19 +168,30 @@
   // При смене типа: категория должна подходить по типу.
   function setType(t: FlowType) {
     if (t === type) return;
+    const was = type;
     type = t;
     flip = false;
     const c = category ? m.categoryById.get(category) : undefined;
-    if (t === 'transfer' || (c && c.type !== t)) category = null;
+    // A transfer's category belongs to its fee.
+    if (t === 'transfer' || was === 'transfer' || (c && c.type !== t)) category = null;
     parts = t === 'transfer' ? [] : parts.map((p) => ({ ...p, category: null }));
     if (t !== 'transfer' && (acc?.kind === 'debt' || acc?.kind === 'asset')) account = null;
   }
 
   const leafOk = (id: string | null) => {
     const c = id ? m.categoryById.get(id) : undefined;
-    return !!c && isLeaf(c) && c.type === type;
+    return !!c && isLeaf(c) && c.type === (type === 'transfer' ? 'expense' : type);
   };
-  const catOk = $derived(type === 'transfer' || leafOk(category));
+  // The fee category of the last transfer with a fee between the same accounts; else investing next to a broker.
+  const feeDefault = $derived.by(() => {
+    for (let k = m.txns.length - 1; k >= 0; k--) {
+      const t = m.txns[k];
+      if (t.type === 'transfer' && t.fee && t.account === account && t.toAccount === toAccount && t.category) return t.category;
+    }
+    return acc?.kind === 'investment' || toAcc?.kind === 'investment' ? 'investing' : FEE_CATEGORY;
+  });
+  const feeCategory = $derived(category ?? feeDefault);
+  const catOk = $derived(type === 'transfer' ? !fee || leafOk(feeCategory) : leafOk(category));
 
   const splittable = $derived(!txn && !refundFor && type !== 'transfer' && !flip);
   const partAmounts = $derived(parts.map((p) => parseUserAmount(p.amount)));
@@ -187,6 +204,7 @@
     account: !account,
     toAccount: type === 'transfer' && (!toAccount || toAccount === account),
     toAmount: type === 'transfer' && !sameCurrency && !toAmount,
+    fee: type === 'transfer' && feeStr.trim() !== '' && fee === null,
     category: !catOk,
     date: !validDate,
     time: !/^\d{2}:\d{2}$/.test(time),
@@ -202,6 +220,7 @@
       account !== init.account ||
       toAccount !== init.toAccount ||
       toAmountStr !== init.toAmount ||
+      feeStr !== init.fee ||
       category !== init.category ||
       date !== init.date ||
       time !== init.time ||
@@ -240,9 +259,10 @@
       type,
       account: account!,
       amount: centsToStr(signed),
-      category: type === 'transfer' ? '' : cat!,
+      category: type === 'transfer' ? (fee ? feeCategory : '') : cat!,
       to_account: type === 'transfer' ? toAccount! : '',
       to_amount: type === 'transfer' ? centsToStr(sameCurrency ? a : toAmount!) : '',
+      fee: fee ? centsToStr(fee) : '',
       counterparty: counterparty.trim(),
       note: note.trim(),
       tags: tags.join(';'),
@@ -457,6 +477,18 @@
               {#if rateText}<span class="hint muted">Курс: {rateText}</span>{/if}
             </div>
           {/if}
+          <div class="block" class:missing={tried && (missing.fee || missing.category)}>
+            <span class="label">Комиссия{acc ? ', ' + currencySymbol(acc.currency) : ''}</span>
+            <div class="part">
+              <input class="field num" inputmode="decimal" placeholder="0" bind:value={feeStr} aria-label="Комиссия" />
+              {#if fee}{@render categoryButton(feeCategory, -1)}{/if}
+            </div>
+            {#if fee}
+              <span class="hint muted">
+                Спишется с «{acc?.name ?? 'счёта'}» вдобавок к сумме перевода и будет расходом в этой категории.
+              </span>
+            {/if}
+          </div>
         {:else}
           <div class="block" class:missing={tried && (missing.category || missing.parts)}>
             <span class="label">{parts.length ? 'Категории' : 'Категория'}</span>
