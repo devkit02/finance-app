@@ -1,4 +1,16 @@
+<script module lang="ts">
+  // Вид аналитики переживает уход на другой экран: вернувшись назад, видишь то же, что оставил.
+  const view = $state({
+    flow: 'expense' as 'expense' | 'income',
+    selected: null as string | null,
+    open: [] as string[],
+    scrollY: 0,
+  });
+</script>
+
 <script lang="ts">
+  import { onMount } from 'svelte';
+  import BreakdownSheet from '../components/BreakdownSheet.svelte';
   import Donut from '../components/Donut.svelte';
   import FilterButton from '../components/FilterButton.svelte';
   import Header from '../components/Header.svelte';
@@ -27,10 +39,19 @@
   const today = $derived(app.today);
   const thisMonth = $derived(today.slice(0, 7));
 
-  let flow = $state<'expense' | 'income'>('expense');
-  let selected = $state<string | null>(null);
-  let open = $state<Set<string>>(new Set());
   let sheetOpen = $state(false);
+  // Категория, для которой открыт лист «из чего сложилась сумма».
+  let breakdown = $state<string | null>(null);
+  const flow = $derived(view.flow);
+  const open = $derived(new Set(view.open));
+
+  onMount(() => {
+    const y = view.scrollY;
+    requestAnimationFrame(() => window.scrollTo(0, y));
+    const save = () => (view.scrollY = window.scrollY);
+    window.addEventListener('scroll', save, { passive: true });
+    return () => window.removeEventListener('scroll', save);
+  });
 
   // Фактические границы: пустая — от первой записи или до сегодня. Части оплат на будущие месяцы не считаются.
   // Зарплата и налоги стоят в месяце, за который они (adate), поэтому первая дата может быть раньше первой записи.
@@ -44,7 +65,7 @@
   function apply(v: ScopeValue) {
     scope.set(v);
     sheetOpen = false;
-    selected = null;
+    view.selected = null;
   }
 
   // Суммы в валюте показа, один раз на все операции. Часть оплаты на несколько месяцев — по курсу дня оплаты.
@@ -92,12 +113,18 @@
   }
 
   function toggle(id: string) {
-    const s = new Set(open);
-    if (s.has(id)) s.delete(id);
-    else s.add(id);
-    open = s;
-    selected = selected === id ? null : id;
+    view.open = open.has(id) ? view.open.filter((x) => x !== id) : [...view.open, id];
+    view.selected = view.selected === id ? null : id;
   }
+
+  // Части, которые аналитика посчитала в категории: те же правила, что у categoryTree.
+  const breakdownTxns = $derived.by(() => {
+    if (!breakdown) return [];
+    const tax = isTaxCategory(breakdown);
+    return periodTxns.filter(
+      (t) => t.category === breakdown && (flow === 'expense' ? t.type === 'expense' && !tax : t.type === 'income' || tax),
+    );
+  });
 
   // Переход к операциям с тем же периодом и счетами.
   function ops(params: Record<string, string | undefined>) {
@@ -166,7 +193,7 @@
     {/if}
 
     <div class="tiles">
-      <button class="tile card" class:on={flow === 'expense'} onclick={() => ((flow = 'expense'), (selected = null))}>
+      <button class="tile card" class:on={flow === 'expense'} onclick={() => ((view.flow = 'expense'), (view.selected = null))}>
         <span class="tl">Расходы</span>
         <span class="tv num">{formatMoney(tot.expense, cur, { cents: 'never' })}</span>
         {#if delta !== null && Number.isFinite(delta)}
@@ -177,7 +204,7 @@
           <span class="td">{formatMoney(perDay, cur, { cents: 'never' })} в день</span>
         {/if}
       </button>
-      <button class="tile card" class:on={flow === 'income'} onclick={() => ((flow = 'income'), (selected = null))}>
+      <button class="tile card" class:on={flow === 'income'} onclick={() => ((view.flow = 'income'), (view.selected = null))}>
         <span class="tl">Доходы</span>
         <span class="tv num">{formatMoney(tot.income, cur, { cents: 'never' })}</span>
         <span class="td">
@@ -205,14 +232,14 @@
 
     {#if tree.length}
       <div class="card block">
-        <Donut nodes={tree} currency={cur} bind:selected />
+        <Donut nodes={tree} currency={cur} bind:selected={view.selected} />
         <div class="cats">
           {#each tree as n (n.id)}
             {@const hasKids = n.children.length > 0}
             <button
               class="cat"
-              class:sel={selected === n.id}
-              onclick={() => (hasKids ? toggle(n.id) : ops({ category: n.id, type: isTaxCategory(n.id) ? 'expense' : flow }))}>
+              class:sel={view.selected === n.id}
+              onclick={() => (hasKids ? toggle(n.id) : (breakdown = n.id))}>
               <span class="sw" style:background={colors.of(n.id)}></span>
               <span class="cname">{n.name}</span>
               <span class="cval num">{money(n.amount)}</span>
@@ -224,8 +251,8 @@
               {#each n.children as c (c.id)}
                 <button
                   class="cat child"
-                  class:sel={selected === c.id}
-                  onclick={() => ops({ category: c.id, type: isTaxCategory(c.id) ? 'expense' : flow })}>
+                  class:sel={view.selected === c.id}
+                  onclick={() => (breakdown = c.id)}>
                   <span class="cname">{c.name}</span>
                   <span class="cval num">{money(c.amount)}</span>
                   <span class="cpct num">{pct(c.amount, n.amount)}%</span>
@@ -242,6 +269,23 @@
 
   {/if}
 </div>
+
+{#if breakdown}
+  {@const id = breakdown}
+  <BreakdownSheet
+    {m}
+    title={categoryLabel(m, id)}
+    period={label}
+    txns={breakdownTxns}
+    {val}
+    sign={flow === 'expense' ? -1 : 1}
+    currency={cur}
+    onall={() => {
+      ops({ category: id, type: isTaxCategory(id) ? 'expense' : flow });
+      breakdown = null;
+    }}
+    onclose={() => (breakdown = null)} />
+{/if}
 
 {#if sheetOpen}
   <ScopeSheet {m} initial={scope.value} onapply={apply} onclose={() => (sheetOpen = false)} />

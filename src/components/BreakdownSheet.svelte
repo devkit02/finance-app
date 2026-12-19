@@ -1,0 +1,143 @@
+<script lang="ts">
+  // Из чего сложилась сумма категории в аналитике: те же части, что посчитаны в ней.
+  // Оплата на несколько месяцев — своей частью за месяц, возврат — в месяце покупки, сумма — в валюте показа.
+  // Нажатие на строку открывает настоящую транзакцию.
+
+  import type { Val } from '../lib/analytics';
+  import { formatDateShort, formatMoney, formatMonth, monthsBetween } from '../lib/format';
+  import { categoryLabel, type Model, type Txn } from '../lib/model';
+  import { ui } from '../lib/ui.svelte';
+  import Icon from './Icon.svelte';
+  import Sheet from './Sheet.svelte';
+
+  let {
+    m,
+    title,
+    period,
+    txns,
+    val,
+    sign,
+    currency,
+    onall,
+    onclose,
+  }: {
+    m: Model;
+    title: string;
+    period: string;
+    /** Части из Model.atxns, которые аналитика посчитала в категории за период. */
+    txns: Txn[];
+    val: Val;
+    /** −1 у расходов: потраченное показывается плюсом, как в аналитике. */
+    sign: 1 | -1;
+    currency: string;
+    onall: () => void;
+    onclose: () => void;
+  } = $props();
+
+  const rows = $derived(
+    txns
+      .map((t) => ({ t, v: (val(t) ?? 0) * sign, real: m.txnById.get(t.id) ?? t }))
+      .sort((a, b) => b.v - a.v || (a.t.date < b.t.date ? 1 : -1)),
+  );
+  const total = $derived(rows.reduce((s, r) => s + r.v, 0));
+  const money = (v: number) => formatMoney(v, currency, { cents: Math.abs(v) < 1000 ? 'always' : 'never' });
+
+  function details(t: Txn, real: Txn): string {
+    const parts = [formatDateShort(t.date)];
+    const cur = m.accountById.get(t.account)?.currency ?? '';
+    if (real.span > 1) {
+      parts.push(`часть ${monthsBetween(real.month, t.month) + 1} из ${real.span}`);
+      parts.push('всего ' + formatMoney(real.amount, cur));
+    } else if (cur !== currency) parts.push(formatMoney(t.amount, cur));
+    if (t.refundOf && t.amount > 0) {
+      const p = m.txnById.get(t.refundOf);
+      if (p) parts.push(`возврат за «${p.note || categoryLabel(m, p.category)}» от ${formatDateShort(p.date)}`);
+    } else if (real.span === 1 && t.month !== t.date.slice(0, 7)) {
+      parts.push('за ' + formatMonth(t.month, t.month.slice(0, 4) !== t.date.slice(0, 4)).toLowerCase());
+    }
+    return parts.join(' · ');
+  }
+</script>
+
+<Sheet title={title} {onclose}>
+  <p class="muted period">{period} · как посчитано в аналитике</p>
+  <div class="list card">
+    {#each rows as { t, v, real }, i (t.id + ':' + t.month + ':' + i)}
+      <button class="row" onclick={() => ui.openEdit(real)}>
+        <span class="main">
+          <span class="title">{t.note || categoryLabel(m, t.category)}</span>
+          <span class="sub">{details(t, real)}</span>
+        </span>
+        <span class="num amount" class:pos={sign === -1 && v < 0}>{money(v)}</span>
+      </button>
+    {/each}
+  </div>
+  <div class="total">
+    <span>Итого</span>
+    <span class="num">{money(total)}</span>
+  </div>
+
+  {#snippet footer()}
+    <button class="btn wide" onclick={onall}>
+      Транзакции категории по датам <Icon name="right" size={18} />
+    </button>
+  {/snippet}
+</Sheet>
+
+<style>
+  .period {
+    margin: 0 4px 10px;
+    font-size: 14px;
+  }
+  .list {
+    overflow: hidden;
+  }
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    padding: 10px 14px;
+    text-align: left;
+    background: var(--surface);
+  }
+  .row + .row {
+    border-top: 1px solid var(--line);
+  }
+  .row:active {
+    background: var(--surface-2);
+  }
+  .main {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .title {
+    font-weight: 550;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .sub {
+    font-size: 13px;
+    color: var(--text-2);
+  }
+  .amount {
+    flex: none;
+    font-weight: 650;
+    white-space: nowrap;
+  }
+  .pos {
+    color: var(--pos);
+  }
+  .total {
+    display: flex;
+    justify-content: space-between;
+    padding: 12px 18px 4px;
+    font-weight: 700;
+  }
+  .wide {
+    width: 100%;
+  }
+</style>
