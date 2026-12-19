@@ -4,7 +4,7 @@
 // строки ничего не меняют.
 
 import { insertLine, removeRange, replaceRange, rowLine, type Row } from './csv';
-import { ACCOUNTS_PATH, ASSETS_PATH, TXN_COLUMNS, table, txnPath, txnPaths, type Files } from './model';
+import { ACCOUNTS_PATH, ASSETS_PATH, BUDGETS_PATH, TXN_COLUMNS, table, txnPath, txnPaths, type Files } from './model';
 
 interface OpBase {
   opId: string;
@@ -25,7 +25,9 @@ export type Op =
   // Пересчёт имущества одним коммитом: строки потери стоимости заменяются целиком, оценка записывается в assets.csv.
   | (OpBase & { kind: 'asset'; account: string; categories: string[]; rows: Row[]; estimate?: Row })
   // A market value estimate of an investment account: one row in assets.csv.
-  | (OpBase & { kind: 'estimate'; row: Row });
+  | (OpBase & { kind: 'estimate'; row: Row })
+  // A category's budget in budgets.csv: set (row) or removed (null).
+  | (OpBase & { kind: 'budget'; category: string; row: Row | null });
 
 /** Действие, каким его ставят в очередь: id и время очередь даёт сама. */
 export type NewOp = WithoutId<Op>;
@@ -154,6 +156,23 @@ export function applyOp(files: Files, op: Op): ApplyResult {
         if (r.status === 'ok') cur = r.files;
       }
       return finish(files, cur);
+    }
+    case 'budget': {
+      const header = ['category', 'amount', 'currency', 'note'];
+      const text = files[BUDGETS_PATH] || header.join(',') + '\n';
+      const t = table(BUDGETS_PATH, text);
+      const same = t.rows.find((r) => r.values.category === op.category);
+      let out: string;
+      if (!op.row) {
+        if (!same) return { status: 'noop' };
+        out = removeRange(text, same.start, same.end);
+      } else {
+        // The note says where the number came from; a new number keeps it unless the op brings its own.
+        const row = { ...(same?.values ?? {}), ...op.row };
+        const line = rowLine(t.header.length ? t.header : header, row);
+        out = same ? replaceRange(text, same.start, same.end, line) : insertLine(text, text.length, line);
+      }
+      return finish(files, { ...files, [BUDGETS_PATH]: out });
     }
     case 'estimate': {
       const out = putEstimate(files, op.row);

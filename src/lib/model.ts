@@ -11,6 +11,7 @@ export const CATEGORIES_PATH = 'categories.csv';
 export const TAGS_PATH = 'tags.csv';
 export const ASSETS_PATH = 'assets.csv';
 export const PROJECTION_PATH = 'projection.csv';
+export const BUDGETS_PATH = 'budgets.csv';
 export const TXN_DIR = 'transactions/';
 export const TXN_COLUMNS = [
   'id', 'date', 'time', 'type', 'account', 'amount', 'category',
@@ -24,6 +25,7 @@ export function isDataPath(path: string): boolean {
     path === TAGS_PATH ||
     path === ASSETS_PATH ||
     path === PROJECTION_PATH ||
+    path === BUDGETS_PATH ||
     isTxnPath(path)
   );
 }
@@ -176,6 +178,17 @@ export interface Model {
   firstDate: string;
   /** Строки projection.csv как есть; разбирает их lib/projection. */
   projectionRows: Row[];
+  /** Monthly budgets from budgets.csv, in file order. */
+  budgets: Budget[];
+}
+
+/** A monthly budget of an expense category (or of a parent with all its children). */
+export interface Budget {
+  category: string;
+  /** Per month, cents of currency, ≥ 0. */
+  amount: number;
+  currency: string;
+  note: string;
 }
 
 const tableCache = new Map<string, { text: string; table: Table }>();
@@ -366,6 +379,11 @@ export function buildModel(files: Files, pendingIds: Set<string>, today: string)
     estimates,
     firstDate,
     projectionRows: files[PROJECTION_PATH] ? table(PROJECTION_PATH, files[PROJECTION_PATH]).rows.map((r) => r.values) : [],
+    budgets: files[BUDGETS_PATH]
+      ? table(BUDGETS_PATH, files[BUDGETS_PATH])
+          .rows.map(({ values: r }) => ({ category: r.category ?? '', amount: Math.abs(parseCents(r.amount ?? '')), currency: r.currency ?? '', note: r.note ?? '' }))
+          .filter((b) => b.category && b.currency)
+      : [],
   };
 }
 

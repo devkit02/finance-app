@@ -1,6 +1,6 @@
 <script lang="ts">
-  // Прогноз капитала по projection.csv: куда придёт капитал через несколько лет, если жить, как сейчас.
-  // Статьи, суммы и допущения — из данных; экран считает по ним капитал по месяцам и сравнивает статьи с фактом.
+  // Net worth projection: where net worth gets in a few years if I live as now. Income and rates come from
+  // projection.csv, expenses are the budgets; the screen projects net worth by month and compares budgets with fact.
 
   import Header from '../components/Header.svelte';
   import Icon from '../components/Icon.svelte';
@@ -26,9 +26,8 @@
   const cur = $derived(app.settings.currency);
   const thisMonth = $derived(app.today.slice(0, 7));
 
-  const p = $derived(readProjection(m));
-  // Статьи прогноза считаются по курсу дня сборки: тогда прогноз не меняется от того, когда его открыли.
-  const conv = (cents: number, from: string) => (p ? (rates.convert(cents, from, cur, p.built) ?? 0) : 0);
+  const p = $derived(readProjection(m, app.today));
+  const conv = (cents: number, from: string) => rates.convert(cents, from, cur, app.today) ?? 0;
   const tracks = $derived(assetTracks(m));
 
   // Брокерские счета: на них идёт всё отложенное.
@@ -41,7 +40,7 @@
   const knobs = $derived.by(() => {
     const list: { key: KnobKey; label: string; file: number }[] = [
       { key: 'forecastGrowth', label: 'Рост зарплаты', file: pct(p?.items.find((i) => i.kind === 'income')?.growth ?? 0) },
-      { key: 'forecastInflation', label: 'Инфляция расходов', file: pct(p?.items.find((i) => i.kind === 'expense')?.growth ?? 0) },
+      { key: 'forecastInflation', label: 'Инфляция расходов', file: pct(p?.inflation ?? 0) },
       { key: 'forecastReturn', label: `Доходность ${investName}`, file: pct(p?.invest ?? 0) },
     ];
     return list.map((k) => ({ ...k, value: app.settings[k.key] ?? k.file }));
@@ -62,8 +61,8 @@
     return netWorthSeries(m, (c, from, date) => rates.convert(c, from, cur, date), monthList(m.firstDate.slice(0, 7), thisMonth));
   });
 
-  // Прогноз — с конца месяца перед сборкой: последнего полного месяца, по которому он собран.
-  const start = $derived(p ? shiftMonth(p.built.slice(0, 7), -1) : '');
+  // From the end of the last full month.
+  const start = $derived(shiftMonth(thisMonth, -1));
   const until = $derived(p?.until ?? '');
   // «К концу 2029 года», а если прогноз кончается не в декабре — «На конец: Июнь 2029».
   const endLabel = $derived(
@@ -184,12 +183,12 @@
   {:else if !p}
     <div class="empty card">
       <h3>Прогноза пока нет</h3>
-      <p class="muted">Его собирает Claude по вашим транзакциям в файл projection.csv в репозитории с данными. Попросите собрать прогноз.</p>
+      <p class="muted">Доходы, рост цен и доходность прогноз берёт из projection.csv в репозитории с данными — его собирает Claude, а расходы — из бюджетов.</p>
     </div>
   {:else if !rates.data}
     <p class="muted center">{rates.failed ? 'Не удалось загрузить курсы валют.' : 'Загружаю курсы валют…'}</p>
   {:else if !points.length || !month}
-    <div class="empty card"><h3>Не с чего начать</h3><p class="muted">Нет капитала на конец месяца перед сборкой прогноза.</p></div>
+    <div class="empty card"><h3>Не с чего начать</h3><p class="muted">Нет капитала на конец прошлого месяца.</p></div>
   {:else}
     {@const end = points[points.length - 1]}
     <div class="hero">
@@ -241,7 +240,7 @@
         <span class="num" class:pos={month.grow > 0} class:neg={month.grow < 0}>{money(month.grow, { plus: true })}</span>
       </div>
       <p class="sub muted">
-        {investAccounts.length ? `Отложенное каждый месяц идёт на ${investName}. ` : ''}Редкие платежи, доход {investName} и снижение стоимости
+        {investAccounts.length ? `Отложенное каждый месяц идёт на ${investName}. ` : ''}Расходы — бюджеты. Доход {investName} и снижение стоимости
         машины — в среднем за первый год прогноза.
       </p>
     </div>
@@ -249,7 +248,7 @@
     <div class="card list">
       <div class="head">
         <h3 class="ttl">Из чего расходы</h3>
-        <span class="cols muted"><span>прогноз</span><span>факт</span></span>
+        <span class="cols muted"><span>бюджет</span><span>факт</span></span>
       </div>
       {#each groups as g (g.id)}
         <button class="row cat" onclick={() => toggle(g.id)}>
@@ -290,7 +289,7 @@
         </span>
         <span class="chev"></span>
       </div>
-      <p class="sub muted">Факт — в среднем за месяц, {factLabel}, по тем же статьям.</p>
+      <p class="sub muted">Факт — в среднем за месяц, {factLabel}, по тем же категориям. <a href="#/budgets">Изменить бюджеты</a></p>
     </div>
   {/if}
 </div>

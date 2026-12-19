@@ -31,7 +31,7 @@ export interface Snapshot {
 
 /** Увеличивается, когда приложение начинает читать новые файлы данных (isDataPath): тогда копия скачивается
  *  заново, даже если коммит тот же, иначе новый файл не появится до следующего изменения в репозитории. */
-const DATA_FILES = 2;
+const DATA_FILES = 3;
 
 export interface SyncError {
   kind: 'auth' | 'offline' | 'other';

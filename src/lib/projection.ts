@@ -1,9 +1,9 @@
-// Прогноз капитала по projection.csv из репозитория с данными. Файл собирает Claude по операциям,
-// приложение только читает его и считает: все суммы, проценты и допущения — в данных, не здесь.
+// Net worth projection. Income, inflation and the return on investments come from projection.csv in the data
+// repository, expenses are the budgets from budgets.csv: the app only reads them and does the math.
 //
-// Прогноз начинается с капитала на конец месяца перед сборкой. Каждый месяц прибавляются доходы и вычитаются
-// расходы этого месяца (ежемесячные — каждый месяц, редкие — в месяц платежа), а имущество дешевеет по своей
-// оценке из assets.csv. Остальные счета не растут и не падают.
+// The projection starts from net worth at the end of the last full month. Every month income is added and
+// the budgets are taken away (rare income in the month it is due), and assets lose value by their estimate
+// in assets.csv. Other accounts neither grow nor fall.
 
 import { assetCurve, assetPlan, monthIndex, shareAt, valueAt, type AssetCurve, type AssetPlan } from './asset';
 import { monthsBetween, parseCents, shiftMonth } from './format';
@@ -26,27 +26,28 @@ export interface ProjItem {
 }
 
 export interface Projection {
-  built: string;
   /** Последний месяц прогноза, YYYY-MM. */
   until: string;
   items: ProjItem[];
   /** Доходность брокерских счетов за год: отложенное каждый месяц идёт на них. */
   invest: number;
+  /** How fast the budgets grow a year: 0.035 is 3.5%. */
+  inflation: number;
 }
 
-export function readProjection(m: Model): Projection | null {
-  let built = '';
+export function readProjection(m: Model, today: string): Projection | null {
   let until = '';
   let invest = 0;
+  let inflation = 0;
   const items: ProjItem[] = [];
   for (const r of m.projectionRows) {
-    if (r.kind === 'built') built = r.next ?? '';
-    else if (r.kind === 'until') until = r.next ?? '';
+    if (r.kind === 'until') until = r.next ?? '';
     else if (r.kind === 'invest') invest = (Number(r.growth) || 0) / 100;
-    else if (r.kind === 'income' || r.kind === 'expense') {
+    else if (r.kind === 'inflation') inflation = (Number(r.growth) || 0) / 100;
+    else if (r.kind === 'income') {
       const every = Math.max(1, Math.round(Number(r.every) || 1));
       items.push({
-        kind: r.kind,
+        kind: 'income',
         category: r.category ?? '',
         name: r.name ?? '',
         amount: Math.abs(parseCents(r.amount ?? '')),
@@ -58,9 +59,21 @@ export function readProjection(m: Model): Projection | null {
       });
     }
   }
-  const day = /^\d{4}-\d{2}-\d{2}$/;
-  if (!day.test(built) || !day.test(until) || until <= built || !items.length) return null;
-  return { built, until: until.slice(0, 7), items, invest };
+  for (const b of m.budgets) {
+    items.push({
+      kind: 'expense',
+      category: b.category,
+      name: m.categoryById.get(b.category)?.name ?? b.category,
+      amount: b.amount,
+      currency: b.currency,
+      every: 1,
+      next: '',
+      growth: inflation,
+      source: b.note,
+    });
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(until) || until <= today || !items.length) return null;
+  return { until: until.slice(0, 7), items, invest, inflation };
 }
 
 /** Платится ли статья в месяце month. Ежемесячная — всегда, редкая — в месяц next и через каждые every месяцев. */

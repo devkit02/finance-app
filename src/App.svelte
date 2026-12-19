@@ -14,6 +14,7 @@
   import Accounts from './screens/Accounts.svelte';
   import Analytics from './screens/Analytics.svelte';
   import Asset from './screens/Asset.svelte';
+  import Budgets from './screens/Budgets.svelte';
   import Capital from './screens/Capital.svelte';
   import Invest from './screens/Invest.svelte';
   import Projection from './screens/Projection.svelte';
@@ -56,6 +57,8 @@
       <Accounts />
     {:else if router.path === '/stats'}
       <Analytics />
+    {:else if router.path === '/budgets'}
+      <Budgets />
     {:else if router.path === '/capital'}
       <Capital />
     {:else if router.path === '/projection'}

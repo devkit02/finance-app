@@ -20,6 +20,7 @@
     { href: '#/ops', path: '/ops', icon: 'list', label: 'Транзакции' },
     { href: '#/accounts', path: '/accounts', icon: 'wallet', label: 'Счета' },
     { href: '#/stats', path: '/stats', icon: 'pie', label: 'Аналитика' },
+    { href: '#/budgets', path: '/budgets', icon: 'target', label: 'Бюджеты' },
     { href: '#/capital', path: '/capital', icon: 'trend', label: 'Капитал' },
     { href: '#/projection', path: '/projection', icon: 'forecast', label: 'Прогноз' },
     ...investments.map((a): Item => ({ href: router.href('/invest', { id: a.id }), path: '/invest', id: a.id, icon: 'trend', label: a.name })),
