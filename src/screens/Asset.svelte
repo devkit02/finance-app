@@ -7,7 +7,9 @@
   import Icon from '../components/Icon.svelte';
   import NoData from '../components/NoData.svelte';
   import { assetCurve, assetPlan, derivedRows, diffDerived, monthIndex, ownRows, valueAt } from '../lib/asset';
-  import { centsToInput, centsToStr, currencySymbol, formatDateShort, formatMoney, monthList, parseUserAmount, plural } from '../lib/format';
+  import { centsToInput, centsToStr, currencySymbol, formatDateShort, formatMoney, formatMonthSpan, monthList, parseUserAmount, plural, shiftMonth } from '../lib/format';
+  import { categoryLabel } from '../lib/model';
+  import { rates } from '../lib/rates.svelte';
   import { router } from '../lib/router.svelte';
   import { app } from '../lib/store.svelte';
   import { ui } from '../lib/ui.svelte';
@@ -97,6 +99,27 @@
   const cur = $derived(acc?.currency ?? 'EUR');
   const money = (c: number, o = {}) => formatMoney(c, cur, { cents: 'never', ...o });
 
+  // What the asset costs: everything carrying its tags over the last 12 full months, counted the way
+  // analytics counts it (payments for several months by their monthly parts). A yearly insurance bought
+  // 12 months ago drops out and the renewed one comes in at its new price.
+  const yearCost = $derived.by(() => {
+    if (!plan || !plan.tags.length || !rates.data) return null;
+    const to = shiftMonth(today.slice(0, 7), -1);
+    const from = shiftMonth(to, -11);
+    const by = new Map<string, number>();
+    for (const t of m.atxns) {
+      if ((t.type !== 'expense' && t.type !== 'income') || t.month < from || t.month > to) continue;
+      if (!t.tags.some((x) => plan.tags.includes(x))) continue;
+      const v = rates.convert(t.amount, m.accountById.get(t.account)?.currency ?? cur, cur, t.date);
+      if (v != null) by.set(t.category, (by.get(t.category) ?? 0) - v);
+    }
+    const rows = [...by]
+      .map(([cat, v]) => ({ cat, name: categoryLabel(m, cat), v: v / 12 }))
+      .filter((r) => Math.round(r.v / 100))
+      .sort((a, b) => b.v - a.v);
+    return { span: formatMonthSpan(from, 12, true), rows, perMonth: rows.reduce((s, r) => s + r.v, 0) };
+  });
+
   function save(useTyped: boolean) {
     if (!plan || !acc) return;
     const c = useTyped ? curve : saved;
@@ -134,6 +157,20 @@
       <p class="muted">Стоимость имущества считается по событиям из assets.csv в репозитории с данными. Для этого счёта там нет покупки.</p>
     </div>
   {:else}
+    {#if yearCost?.rows.length}
+      <div class="card sumcard">
+        <span class="muted">Во что обходится в месяц</span>
+        <span class="sum num">{money(yearCost.perMonth)}</span>
+        <div class="rows">
+          {#each yearCost.rows as r (r.cat)}
+            <div class="r"><span>{r.name}</span><span class="num">{money(r.v)}</span></div>
+          {/each}
+        </div>
+        <p class="sub muted">
+          В среднем за {yearCost.span}: всё с тегом {plan.tags.map((t) => '#' + (m.tagById.get(t)?.name ?? t)).join(', ')}, как в аналитике.
+        </p>
+      </div>
+    {/if}
     {#if facts}
       <div class="card sumcard">
         <span class="muted">Во что обошлось снижение стоимости</span>
