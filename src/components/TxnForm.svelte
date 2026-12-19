@@ -2,6 +2,8 @@
   // Entering and editing a transaction in a sheet. A new one opens as an expense with the keyboard for the amount,
   // the type is switched at the top. No account is preselected: it is always chosen explicitly.
   // Closing a form with unsaved input asks first.
+  // A new expense or income can be split into categories (a dinner: my part and my partner's). Each part is a row
+  // of its own with the same account, date, description and tags; the first one gets what is left of the total.
   // После неудачной попытки сохранить обязательные пустые поля подсвечиваются.
   // Возврат за покупку открывается из неё кнопкой «Вернуть»: счёт, категория, теги и остаток суммы — из покупки.
   // Расход можно отнести к другому месяцу или разделить на несколько: колонки period и months.
@@ -11,7 +13,7 @@
   import type { Row } from '../lib/csv';
   import { describeRow } from '../lib/describe';
   import { focusAmount } from '../lib/keyboard';
-  import { centsToInput, centsToStr, currencySymbol, formatDateShort, formatMoney, formatMonth, formatMonthSpan, localDate, localTime, parseUserAmount, shiftMonth } from '../lib/format';
+  import { centsToInput, centsToStr, currencySymbol, formatDateShort, formatMoney, formatMonth, formatMonthSpan, localDate, localTime, parseUserAmount, plural, shiftMonth } from '../lib/format';
   import { categoryLabel, isLeaf, isPayroll, newTxnId, payrollMonth, refundedByCurrency, spanOf, topCategory, type Account, type FlowType, type Txn } from '../lib/model';
   import { app } from '../lib/store.svelte';
   import { ui, type EntryState } from '../lib/ui.svelte';
@@ -104,6 +106,9 @@
   let link = $state(init.link);
   let tried = $state(false);
   let picking = $state(false);
+  // Which category the picker sets: -1 is the main one, otherwise an extra part.
+  let pickFor = $state(-1);
+  let parts = $state<{ amount: string; category: string | null }[]>([]);
   let showMore = $state(!!(init.counterparty || init.tags.length));
 
   const amount = $derived(parseUserAmount(amountStr));
@@ -161,14 +166,21 @@
     flip = false;
     const c = category ? m.categoryById.get(category) : undefined;
     if (t === 'transfer' || (c && c.type !== t)) category = null;
+    parts = t === 'transfer' ? [] : parts.map((p) => ({ ...p, category: null }));
     if (t !== 'transfer' && (acc?.kind === 'debt' || acc?.kind === 'asset')) account = null;
   }
 
-  const catOk = $derived.by(() => {
-    if (type === 'transfer') return true;
-    const c = category ? m.categoryById.get(category) : undefined;
+  const leafOk = (id: string | null) => {
+    const c = id ? m.categoryById.get(id) : undefined;
     return !!c && isLeaf(c) && c.type === type;
-  });
+  };
+  const catOk = $derived(type === 'transfer' || leafOk(category));
+
+  const splittable = $derived(!txn && !refundFor && type !== 'transfer' && !flip);
+  const partAmounts = $derived(parts.map((p) => parseUserAmount(p.amount)));
+  // The first part: what is left of the total after the extra parts.
+  const rest = $derived(amount ? amount - partAmounts.reduce((sum: number, v) => sum + (v ?? 0), 0) : null);
+  const partOk = (k: number) => !!partAmounts[k] && leafOk(parts[k].category);
 
   const missing = $derived({
     amount: !amount,
@@ -178,6 +190,7 @@
     category: !catOk,
     date: !validDate,
     time: !/^\d{2}:\d{2}$/.test(time),
+    parts: parts.length > 0 && (!rest || rest <= 0 || parts.some((_, k) => !partOk(k))),
   });
   const valid = $derived(!Object.values(missing).some(Boolean));
 
@@ -197,7 +210,8 @@
       tags.join(';') !== init.tags.join(';') ||
       period !== init.period ||
       spanStr !== init.span ||
-      link !== init.link,
+      link !== init.link ||
+      parts.length > 0,
   );
   const mayClose = () => !dirty || confirm('Закрыть без сохранения? Введённое пропадёт.');
 
@@ -217,8 +231,7 @@
       : `1 ${currencySymbol(toAcc.currency)} = ${(1 / r).toFixed(4).replace(/\.?0+$/, '')} ${currencySymbol(acc.currency)}`;
   });
 
-  function buildRow(id: string): Row {
-    const a = amount!;
+  function buildRow(id: string, a = amount!, cat = category): Row {
     const signed = type === 'transfer' ? -a : type === 'expense' ? (flip ? a : -a) : flip ? -a : a;
     return {
       id,
@@ -227,7 +240,7 @@
       type,
       account: account!,
       amount: centsToStr(signed),
-      category: type === 'transfer' ? '' : category!,
+      category: type === 'transfer' ? '' : cat!,
       to_account: type === 'transfer' ? toAccount! : '',
       to_amount: type === 'transfer' ? centsToStr(sameCurrency ? a : toAmount!) : '',
       counterparty: counterparty.trim(),
@@ -260,6 +273,16 @@
         changes,
       });
       ui.flash('Сохранено');
+    } else if (parts.length) {
+      const ids = new Set<string>();
+      const id = () => {
+        const v = newTxnId((x) => m.txnById.has(x) || ids.has(x));
+        ids.add(v);
+        return v;
+      };
+      const rows = [buildRow(id(), rest!, category), ...parts.map((p, k) => buildRow(id(), partAmounts[k]!, p.category))];
+      app.enqueue({ kind: 'addMany', message: rows.map((r) => describeRow(m, r)).join(' + '), rows });
+      ui.flash('Добавлено: ' + plural(rows.length, 'часть', 'части', 'частей'));
     } else {
       const row = buildRow(newTxnId((id) => m.txnById.has(id)));
       app.enqueue({ kind: 'add', message: describeRow(m, row), row });
@@ -308,14 +331,32 @@
   </div>
 {/snippet}
 
+{#snippet categoryButton(id: string | null, k: number)}
+  <button
+    class="field picker-btn"
+    onclick={() => {
+      pickFor = k;
+      picking = true;
+    }}>
+    {#if id && m.categoryById.get(id)}
+      <span class="sw" style:background={colors.of(topCategory(m, id)?.id)}></span>
+      <span>{categoryLabel(m, id)}</span>
+    {:else}
+      <span class="muted">Выберите категорию</span>
+    {/if}
+    <span class="chev"><Icon name="right" size={18} /></span>
+  </button>
+{/snippet}
+
 <Sheet title={txn ? 'Транзакция' : refundFor ? 'Возврат' : 'Новая транзакция'} onclose={() => ui.close()} view={picking} guard={mayClose}>
   {#if picking}
     <CategoryPicker
       {m}
       type={type === 'income' ? 'income' : 'expense'}
-      selected={category}
+      selected={pickFor < 0 ? category : (parts[pickFor]?.category ?? null)}
       onpick={(id) => {
-        category = id;
+        if (pickFor < 0) category = id;
+        else parts[pickFor].category = id;
         picking = false;
       }}
       onback={() => (picking = false)} />
@@ -417,17 +458,32 @@
             </div>
           {/if}
         {:else}
-          <div class="block" class:missing={tried && missing.category}>
-            <span class="label">Категория</span>
-            <button class="field picker-btn" onclick={() => (picking = true)}>
-              {#if category && m.categoryById.get(category)}
-                <span class="sw" style:background={colors.of(topCategory(m, category)?.id)}></span>
-                <span>{categoryLabel(m, category)}</span>
-              {:else}
-                <span class="muted">Выберите категорию</span>
-              {/if}
-              <span class="chev"><Icon name="right" size={18} /></span>
-            </button>
+          <div class="block" class:missing={tried && (missing.category || missing.parts)}>
+            <span class="label">{parts.length ? 'Категории' : 'Категория'}</span>
+            {#if parts.length}
+              <div class="part">
+                <span class="field num rest" class:bad={!!rest && rest <= 0}>{rest ? centsToInput(rest) : '—'}</span>
+                {@render categoryButton(category, -1)}
+                <span></span>
+              </div>
+              {#each parts as p, k (k)}
+                <div class="part">
+                  <input class="field num" inputmode="decimal" placeholder="0" bind:value={p.amount} aria-label="Сумма части {k + 2}" />
+                  {@render categoryButton(p.category, k)}
+                  <button class="unlink" onclick={() => parts.splice(k, 1)} aria-label="Убрать часть"><Icon name="x" size={18} /></button>
+                </div>
+              {/each}
+              <span class="hint muted">
+                Первая часть — остаток от суммы сверху. Каждая часть запишется отдельной транзакцией с тем же счётом, датой, описанием и тегами.
+              </span>
+            {:else}
+              {@render categoryButton(category, -1)}
+            {/if}
+            {#if splittable}
+              <button class="more" onclick={() => parts.push({ amount: '', category: null })}>
+                {parts.length ? 'Ещё часть' : 'Разделить на несколько категорий'} <Icon name="plus" size={16} />
+              </button>
+            {/if}
           </div>
         {/if}
 
@@ -743,6 +799,23 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  .part {
+    display: grid;
+    grid-template-columns: 92px 1fr 36px;
+    gap: 8px;
+    align-items: center;
+  }
+  .part + .part {
+    margin-top: 8px;
+  }
+  .rest {
+    display: flex;
+    align-items: center;
+    color: var(--text-2);
+  }
+  .rest.bad {
+    color: var(--neg);
   }
   .unlink {
     display: grid;

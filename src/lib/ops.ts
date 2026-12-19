@@ -15,6 +15,8 @@ interface OpBase {
 
 export type Op =
   | (OpBase & { kind: 'add'; row: Row })
+  // Several new transactions in one commit: the parts of a split purchase.
+  | (OpBase & { kind: 'addMany'; rows: Row[] })
   | (OpBase & { kind: 'edit'; id: string; changes: Row })
   | (OpBase & { kind: 'delete'; id: string })
   | (OpBase & { kind: 'reorderAccounts'; order: string[] })
@@ -77,6 +79,14 @@ export function applyOp(files: Files, op: Op): ApplyResult {
       const path = txnPath(op.row.date);
       const out = { ...files, [path]: insertSorted(files[path] ?? '', path, headerFor(files), op.row) };
       return finish(files, out);
+    }
+    case 'addMany': {
+      let cur = files;
+      for (const row of op.rows) {
+        const r = applyOp(cur, { opId: op.opId, createdAt: op.createdAt, message: op.message, kind: 'add', row });
+        if (r.status === 'ok') cur = r.files;
+      }
+      return finish(files, cur);
     }
     case 'edit': {
       const found = findTxn(files, op.id);
@@ -181,6 +191,7 @@ export function touchedIds(ops: Op[]): Set<string> {
   const s = new Set<string>();
   for (const op of ops) {
     if (op.kind === 'add') s.add(op.row.id);
+    else if (op.kind === 'addMany') for (const r of op.rows) s.add(r.id);
     else if (op.kind === 'edit') s.add(op.id);
     else if (op.kind === 'asset') for (const r of op.rows) s.add(r.id);
     else if (op.kind === 'addAccount' && op.opening) s.add(op.opening.id);
