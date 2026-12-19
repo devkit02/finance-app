@@ -1,10 +1,10 @@
 <script lang="ts">
-  // Графики имущества с общей шкалой месяцев: сверху стоимость целиком и сколько вложено,
-  // снизу снижение стоимости моей доли, списанное в этом месяце. Выгода — зелёная отметка под осью. Будущие месяцы бледнее.
-  // Если при покупке стоимость сразу упала, слева перед первым месяцем стоит точка с ценой покупки и обрыв вниз.
-  // Шкала стоимости начинается не с нуля: так видны и обрыв при покупке, и наклон.
+  // Asset charts on a shared month scale: on top the whole value and how much was put in,
+  // below the depreciation of my share written off in that month. A gain is a green mark under the axis. Future months are paler.
+  // If the value dropped right at purchase, a point with the purchase price stands before the first month, with a drop down.
+  // The value scale doesn't start at zero, so both the drop at purchase and the slope are visible.
 
-  import { niceStep, tickLabel, ticksBetween } from '../lib/chart';
+  import { PAD_L, axisWidth, niceStep, tickLabel, ticksBetween } from '../lib/chart';
   import { formatMoney, formatMonth } from '../lib/format';
 
   let {
@@ -18,7 +18,7 @@
     currency,
   }: {
     months: string[];
-    /** Цена целиком при покупке. */
+    /** Whole price at purchase. */
     price: number;
     value: number[];
     invested: number[];
@@ -31,8 +31,6 @@
   const W = 340;
   const H1 = 170;
   const H2 = 110;
-  const PAD_L = 40;
-  const PAD_R = 6;
   const PAD_T = 10;
   const PAD_B = 20;
 
@@ -42,7 +40,7 @@
   }
 
   const len = $derived(months.length);
-  // Точка покупки стоит на индексе −1, если стоимость при покупке сразу упала.
+  // The purchase point sits at index −1 when the value dropped right at purchase.
   const lead = $derived(price > value[0] ? 1 : 0);
   const x = (i: number) => PAD_L + ((i + lead) / Math.max(1, len - 1 + lead)) * (W - PAD_L - PAD_R);
   const vAt = (i: number) => (i < 0 ? price : value[i]);
@@ -58,17 +56,18 @@
   });
   const y1 = (c: number) => PAD_T + (H1 - PAD_T - PAD_B) * (1 - (c / 100 - s1.bottom) / (s1.top - s1.bottom));
   const ticks1 = $derived(ticksBetween(s1.bottom, s1.top, s1.step));
-  const dropPct = $derived(lead ? new Intl.NumberFormat('ru', { maximumFractionDigits: 1 }).format((1 - value[0] / price) * 100) : '');
+  const dropPct = $derived(lead ? String(Math.round((1 - value[0] / price) * 1000) / 10) : '');
   const s2 = $derived(niceScale(Math.max(...losses, 1) / 100, 2));
   const GAIN_H = 14;
   const y2 = (c: number) => 6 + (H2 - 6 - PAD_B - GAIN_H) * (1 - Math.max(0, c) / 100 / s2.top);
   const ticks = (s: { step: number; top: number }) => ticksBetween(0, s.top, s.step);
+  const PAD_R = $derived(axisWidth([...ticks1, ...ticks(s2)].map(tickLabel)));
 
   const cut = $derived(Math.max(0, Math.min(len - 1, nowIndex)));
   function path(at: (i: number) => number, from: number, to: number): string {
     let d = '';
     for (let i = from; i <= to; i++) {
-      // Обрыв при покупке — вертикально вниз, а не наклонной линией.
+      // The drop at purchase goes straight down, not as a slope.
       if (i === 0 && from < 0) d += `V${y1(at(0)).toFixed(1)}`;
       d += `${i === from ? 'M' : 'L'}${x(i).toFixed(1)} ${y1(at(i)).toFixed(1)}`;
     }
@@ -104,8 +103,8 @@
 <div bind:this={box} class="plots" onpointermove={move} onpointerdown={move} onpointerleave={() => (hover = null)} role="presentation">
   <svg viewBox="0 0 {W} {H1}" role="img" aria-label="Стоимость целиком и вложенные деньги по месяцам">
     {#each ticks1 as t (t)}
-      <line x1={PAD_L} x2={W} y1={y1(t * 100)} y2={y1(t * 100)} class={t === s1.bottom ? 'base' : 'grid'} />
-      <text x={PAD_L - 6} y={y1(t * 100) + 4} class="tick" text-anchor="end">{tickLabel(t)}</text>
+      <line x1={0} x2={W - PAD_R + 4} y1={y1(t * 100)} y2={y1(t * 100)} class={t === s1.bottom ? 'base' : 'grid'} />
+      <text x={W} y={y1(t * 100) + 3.5} class="tick" text-anchor="end">{tickLabel(t)}</text>
     {/each}
     {#each years as { mo, i: k } (mo)}
       <text x={x(k)} y={H1 - 5} class="tick" text-anchor="middle">{mo.slice(0, 4)}</text>
@@ -127,8 +126,8 @@
 
   <svg viewBox="0 0 {W} {H2}" role="img" aria-label="Снижение стоимости моей доли по месяцам">
     {#each ticks(s2) as t (t)}
-      <line x1={PAD_L} x2={W} y1={y2(t * 100)} y2={y2(t * 100)} class={t === 0 ? 'base' : 'grid'} />
-      <text x={PAD_L - 6} y={y2(t * 100) + 4} class="tick" text-anchor="end">{tickLabel(t)}</text>
+      <line x1={0} x2={W - PAD_R + 4} y1={y2(t * 100)} y2={y2(t * 100)} class={t === 0 ? 'base' : 'grid'} />
+      <text x={W} y={y2(t * 100) + 3.5} class="tick" text-anchor="end">{tickLabel(t)}</text>
     {/each}
     {#each losses as v, k (k)}
       {#if v > 0}

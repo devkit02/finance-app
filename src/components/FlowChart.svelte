@@ -1,28 +1,27 @@
 <script lang="ts">
-  // Доходы и расходы по месяцам. Широкий столбик — доходы, узкий перед ним — расходы.
-  // Если доходы больше, над расходами видна зелёная часть, если меньше — красная часть сверху.
-  // Под столбиками — своя панель с разницей по месяцам: ниже нуля — месяц, когда расходы больше доходов.
-  // Разница — примерно столько прибавилось к капиталу: точно не совпадает из-за курсов, оплаты на несколько
-  // месяцев (капитал падает в день оплаты, расход идёт помесячно) и начальных остатков.
-  // Шкала месяцев та же, что у LineChart: столбики стоят под точками графика капитала.
+  // Income and expenses by month. The wide bar is income, the narrow one in front of it is expenses.
+  // If income is larger, a green part shows above the expenses; if smaller, a red part sticks out on top.
+  // Under the bars is a separate panel with the difference by month: below zero is a month when expenses exceeded income.
+  // The difference is roughly what was added to net worth: not exactly, because of rates, payments spread over several
+  // months (net worth drops on the payment day, the expense goes month by month) and opening balances.
+  // The month scale is the same as in LineChart: the bars stand under the points of the net worth chart.
+  // One or two months far above the rest are clipped at the top of the scale and labelled with their value.
 
   import type { MonthPoint } from '../lib/analytics';
-  import { niceStep, tickLabel, ticksBetween } from '../lib/chart';
+  import { PAD_L, axisWidth, niceStep, outlierCap, tickLabel, ticksBetween } from '../lib/chart';
   import { formatMoney, formatMonth } from '../lib/format';
 
   let { points, currency }: { points: MonthPoint[]; currency: string } = $props();
 
   const W = 340;
-  const PAD_L = 44;
-  const PAD_R = 6;
-  // Панель столбиков и панель разницы под ней, внизу — годы.
-  const BAR_TOP = 8;
+  // The bar panel and the difference panel under it, years at the bottom.
+  const BAR_TOP = 16;
   const BAR_H = 104;
   const NET_TOP = BAR_TOP + BAR_H + 18;
   const NET_H = 66;
   const H = NET_TOP + NET_H + 22;
 
-  /** Круглые деления от min до max (в целых единицах валюты), примерно n шагов. */
+  /** Round ticks from min to max (in whole currency units), about n steps. */
   function niceScale(min: number, max: number, n: number) {
     const step = niceStep(Math.max(1, max - min) / n);
     const top = Math.ceil(max / step) * step;
@@ -31,27 +30,36 @@
   }
 
   const net = $derived(points.map((p) => p.income - p.expense));
-  const bars = $derived(niceScale(0, Math.max(1, ...points.map((p) => Math.max(p.income, p.expense) / 100)), 3));
-  // Разница: шкала по самим данным с небольшим запасом, деления — только круглые значения внутри неё.
+  const heights = $derived(points.map((p) => Math.max(p.income, p.expense) / 100));
+  const barCap = $derived(outlierCap(heights));
+  const bars = $derived(niceScale(0, Math.max(1, ...heights.map((v) => Math.min(v, barCap ?? v))), 3));
+  // Difference: the scale follows the data with a small margin, ticks are only round values inside it.
   const diff = $derived.by(() => {
-    const lo = Math.min(0, ...net.map((v) => v / 100));
-    const hi = Math.max(0, ...net.map((v) => v / 100));
+    const vals = net.map((v) => v / 100);
+    const cap = outlierCap(vals.map(Math.abs)) ?? Infinity;
+    const lo = Math.min(0, ...vals.map((v) => Math.max(v, -cap)));
+    const hi = Math.max(0, ...vals.map((v) => Math.min(v, cap)));
     const pad = Math.max(1, hi - lo) * 0.08;
     const bottom = lo < 0 ? lo - pad : 0;
     const top = hi > 0 ? hi + pad : 0;
-    const step = niceStep(Math.max(1, top - bottom) / 3);
+    const step = niceStep(Math.max(1, top - bottom) / 4);
     const ticks: number[] = [];
-    for (let t = Math.ceil(bottom / step) * step; t <= top; t += step) ticks.push(t);
+    for (let t = Math.ceil(bottom / step) * step; t <= top; t += step) ticks.push(t + 0);
     return { top: top === bottom ? top + 1 : top, bottom, ticks };
   });
+  const PAD_R = $derived(axisWidth([...bars.ticks, ...diff.ticks].map(tickLabel)));
 
   const x = (i: number) => PAD_L + (points.length > 1 ? (i / (points.length - 1)) * (W - PAD_L - PAD_R) : 0);
-  const yBar = (c: number) => BAR_TOP + BAR_H - ((c / 100 - bars.bottom) / (bars.top - bars.bottom)) * BAR_H;
-  const yNet = (c: number) => NET_TOP + NET_H - ((c / 100 - diff.bottom) / (diff.top - diff.bottom)) * NET_H;
+  const yBar = (c: number) => BAR_TOP + BAR_H - ((Math.min(c / 100, bars.top) - bars.bottom) / (bars.top - bars.bottom)) * BAR_H;
+  const netClipped = (c: number) => c / 100 > diff.top || c / 100 < diff.bottom;
+  const yNet = (c: number) =>
+    NET_TOP + NET_H - ((Math.max(diff.bottom, Math.min(diff.top, c / 100)) - diff.bottom) / (diff.top - diff.bottom)) * NET_H;
   const netLine = $derived(net.map((v, k) => `${k ? 'L' : 'M'}${x(k).toFixed(1)} ${yNet(v).toFixed(1)}`).join(''));
   const slot = $derived((W - PAD_L - PAD_R) / Math.max(1, points.length - 1));
   const wIn = $derived(Math.max(2, Math.min(9, slot * 0.8)));
   const wOut = $derived(Math.max(1.5, wIn * 0.5));
+  // Months whose bars run past the top of the scale.
+  const clipped = $derived(points.map((p, k) => ({ p, k })).filter(({ p }) => Math.max(p.income, p.expense) / 100 > bars.top));
 
   function bar(i: number, c: number, w: number): string {
     const top = yBar(c);
@@ -60,6 +68,9 @@
     const l = x(i) - w / 2;
     return `M${l} ${b}V${top + r}Q${l} ${top} ${l + r} ${top}H${l + w - r}Q${l + w} ${top} ${l + w} ${top + r}V${b}Z`;
   }
+  /** Keeps a label centred on x inside the plot. */
+  const labelX = (cx: number, half: number) => Math.max(half, Math.min(W - PAD_R - half, cx));
+  const short = (c: number) => tickLabel(Math.round(c / 100));
 
   let hover = $state<number | null>(null);
   let svg = $state<SVGSVGElement>();
@@ -96,14 +107,14 @@
   onpointerdown={move}
   onpointerleave={() => (hover = null)}>
   {#each bars.ticks as t (t)}
-    <line x1={PAD_L} x2={W} y1={yBar(t * 100)} y2={yBar(t * 100)} class={t === 0 ? 'base' : 'grid'} />
-    <text x={PAD_L - 6} y={yBar(t * 100) + 4} class="tick" text-anchor="end">{tickLabel(t)}</text>
+    <line x1={0} x2={W - PAD_R + 4} y1={yBar(t * 100)} y2={yBar(t * 100)} class={t === 0 ? 'base' : 'grid'} />
+    <text x={W} y={yBar(t * 100) + 3.5} class="tick" text-anchor="end">{tickLabel(t)}</text>
   {/each}
   {#each diff.ticks as t (t)}
-    <line x1={PAD_L} x2={W} y1={yNet(t * 100)} y2={yNet(t * 100)} class={t === 0 ? 'base' : 'grid'} />
-    <text x={PAD_L - 6} y={yNet(t * 100) + 4} class="tick" text-anchor="end">{tickLabel(t)}</text>
+    <line x1={0} x2={W - PAD_R + 4} y1={yNet(t * 100)} y2={yNet(t * 100)} class={t === 0 ? 'base' : 'grid'} />
+    <text x={W} y={yNet(t * 100) + 3.5} class="tick" text-anchor="end">{tickLabel(t)}</text>
   {/each}
-  <text x={PAD_L + 2} y={NET_TOP - 6} class="tick">Разница</text>
+  <text x={PAD_L - 10} y={NET_TOP - 6} class="tick">Разница</text>
   {#each yearMarks as { p, k } (p.month)}
     <text x={x(k)} y={H - 6} class="tick" text-anchor="middle">{p.month.slice(0, 4)}</text>
   {/each}
@@ -113,10 +124,23 @@
       {#if p.expense > 0}<path class="out" d={bar(k, p.expense, wOut)} />{/if}
     </g>
   {/each}
+  {#each clipped as { p, k } (p.month)}
+    {@const c = Math.max(p.income, p.expense)}
+    <path class="cut" d="M{x(k) - 6} {BAR_TOP + 9}l12 -4M{x(k) - 6} {BAR_TOP + 13}l12 -4" />
+    <text x={labelX(x(k), 16)} y={BAR_TOP - 5} class="tick strong" text-anchor="middle">{short(c)}</text>
+  {/each}
   {#if hover != null}
     <line x1={x(hover)} x2={x(hover)} y1={BAR_TOP} y2={NET_TOP + NET_H} class="cross" />
   {/if}
   <path d={netLine} class="net" />
+  {#each net as v, k (k)}
+    {#if netClipped(v)}
+      {@const right = x(k) < W - PAD_R - 50}
+      <text x={x(k) + (right ? 6 : -6)} y={yNet(v) + (v < 0 ? -2 : 9)} class="tick strong" text-anchor={right ? 'start' : 'end'}>
+        {v > 0 ? '+' : ''}{short(v)}
+      </text>
+    {/if}
+  {/each}
   <circle cx={x(i)} cy={yNet(net[i])} r="3.5" class="dot" />
 </svg>
 
@@ -195,5 +219,14 @@
   }
   .dim {
     opacity: 0.35;
+  }
+  .cut {
+    fill: none;
+    stroke: var(--surface);
+    stroke-width: 2;
+  }
+  .strong {
+    fill: var(--text);
+    font-weight: 600;
   }
 </style>

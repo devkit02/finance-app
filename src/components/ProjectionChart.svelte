@@ -1,8 +1,8 @@
 <script lang="ts">
-  // Капитал по месяцам: факт сплошной линией, прогноз пунктиром от месяца сборки.
-  // Палец или курсор показывает значения ближайшего месяца.
+  // Net worth by month: actual as a solid line, forecast dashed from the build month.
+  // A finger or the cursor shows the values of the nearest month.
 
-  import { niceStep, tickLabel, ticksBetween } from '../lib/chart';
+  import { PAD_L, axisWidth, niceStep, tickLabel, ticksBetween } from '../lib/chart';
   import { formatMoney, formatMonth } from '../lib/format';
 
   let {
@@ -14,8 +14,6 @@
 
   const W = 340;
   const H = 200;
-  const PAD_L = 44;
-  const PAD_R = 6;
   const PAD_B = 22;
   const PAD_T = 10;
 
@@ -29,6 +27,7 @@
     return { lo, hi, step };
   });
   const ticks = $derived(ticksBetween(range.lo, range.hi, range.step));
+  const PAD_R = $derived(axisWidth(ticks.map(tickLabel)));
 
   const plotH = H - PAD_B - PAD_T;
   const x = (i: number) => PAD_L + (months.length > 1 ? (i / (months.length - 1)) * (W - PAD_L - PAD_R) : 0);
@@ -57,7 +56,7 @@
     hover = Math.max(0, Math.min(months.length - 1, Math.round(((px - PAD_L) / (W - PAD_L - PAD_R)) * (months.length - 1))));
   }
   const i = $derived(hover ?? months.length - 1);
-  // Подписи годов: если лет много, через один.
+  // Year labels: every other one when there are many years.
   const years = $derived.by(() => {
     const list = months.map((mo, k) => ({ mo, k })).filter(({ mo }) => mo.endsWith('-01'));
     const stepY = list.length > 7 ? 2 : 1;
@@ -82,8 +81,8 @@
   onpointerdown={move}
   onpointerleave={() => (hover = null)}>
   {#each ticks as t (t)}
-    <line x1={PAD_L} x2={W} y1={y(t * 100)} y2={y(t * 100)} class={t === 0 ? 'base' : 'grid'} />
-    <text x={PAD_L - 6} y={y(t * 100) + 4} class="tick" text-anchor="end">{tickLabel(t)}</text>
+    <line x1={0} x2={W - PAD_R + 4} y1={y(t * 100)} y2={y(t * 100)} class={t === 0 ? 'base' : 'grid'} />
+    <text x={W} y={y(t * 100) + 3.5} class="tick" text-anchor="end">{tickLabel(t)}</text>
   {/each}
   {#each years as { mo, k } (mo)}
     <text x={x(k)} y={H - 6} class="tick" text-anchor="middle">{mo.slice(0, 4)}</text>

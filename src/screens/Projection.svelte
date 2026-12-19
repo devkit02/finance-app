@@ -54,7 +54,7 @@
     app.saveSettings({ [key]: Math.max(-20, Math.min(50, v)) });
   }
   const changed = $derived(knobs.some((k) => k.value !== k.file));
-  const pctText = (v: number) => `${v.toLocaleString('ru')}%`;
+  const pctText = (v: number) => `${v}%`;
 
   // Факт: капитал на конец каждого месяца с первой записи.
   const actual = $derived.by(() => {

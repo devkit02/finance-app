@@ -1,14 +1,13 @@
 <script lang="ts">
-  // Линия по месяцам с перекрестием: палец или курсор показывает значение ближайшей точки.
+  // Line by month with a crosshair: a finger or the cursor shows the value of the nearest point.
 
-  import { niceStep, tickLabel, ticksBetween } from '../lib/chart';
+  import { PAD_L, axisWidth, niceStep, tickLabel, ticksBetween } from '../lib/chart';
   import { formatMoney, formatMonth } from '../lib/format';
 
   let { points, currency }: { points: { month: string; value: number }[]; currency: string } = $props();
 
   const W = 340;
   const H = 160;
-  const PAD_L = 44;
   const PAD_B = 22;
   const PAD_T = 14;
 
@@ -22,13 +21,14 @@
     return { lo, hi, step };
   });
 
+  const ticks = $derived(ticksBetween(range.lo, range.hi, range.step));
+  const PAD_R = $derived(axisWidth(ticks.map(tickLabel)));
   const plotH = H - PAD_B - PAD_T;
-  const x = (i: number) => PAD_L + (points.length > 1 ? (i / (points.length - 1)) * (W - PAD_L - 6) : 0);
+  const x = (i: number) => PAD_L + (points.length > 1 ? (i / (points.length - 1)) * (W - PAD_L - PAD_R) : 0);
   const y = (v: number) => PAD_T + plotH - ((v - range.lo) / (range.hi - range.lo || 1)) * plotH;
 
   const line = $derived(points.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(p.value / 100).toFixed(1)}`).join(''));
   const area = $derived(points.length ? `${line}L${x(points.length - 1)} ${y(Math.max(range.lo, 0))}L${x(0)} ${y(Math.max(range.lo, 0))}Z` : '');
-  const ticks = $derived(ticksBetween(range.lo, range.hi, range.step));
 
   let hover = $state<number | null>(null);
   let svg = $state<SVGSVGElement>();
@@ -37,7 +37,7 @@
     if (!svg || !points.length) return;
     const r = svg.getBoundingClientRect();
     const px = ((e.clientX - r.left) / r.width) * W;
-    const i = Math.round(((px - PAD_L) / (W - PAD_L - 6)) * (points.length - 1));
+    const i = Math.round(((px - PAD_L) / (W - PAD_L - PAD_R)) * (points.length - 1));
     hover = Math.max(0, Math.min(points.length - 1, i));
   }
 
@@ -60,8 +60,8 @@
   onpointerdown={move}
   onpointerleave={() => (hover = null)}>
   {#each ticks as t (t)}
-    <line x1={PAD_L} x2={W} y1={y(t)} y2={y(t)} class={t === 0 ? 'base' : 'grid'} />
-    <text x={PAD_L - 6} y={y(t) + 4} class="tick" text-anchor="end">{tickLabel(t)}</text>
+    <line x1={0} x2={W - PAD_R + 4} y1={y(t)} y2={y(t)} class={t === 0 ? 'base' : 'grid'} />
+    <text x={W} y={y(t) + 3.5} class="tick" text-anchor="end">{tickLabel(t)}</text>
   {/each}
   {#each yearMarks as { p, i } (p.month)}
     <text x={x(i)} y={H - 6} class="tick" text-anchor="middle">{p.month.slice(0, 4)}</text>
