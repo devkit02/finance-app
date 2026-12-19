@@ -1,16 +1,15 @@
 <script lang="ts">
   // Budgets: how much a month I mean to spend by category. Each number is a text field; a change is saved
-  // when the field loses focus, an empty field removes the budget. Under each one, what was actually spent
-  // in the last three full months. The projection takes its expenses from here, analytics compares with them.
+  // when the field loses focus, and an empty field means a budget of zero. Which categories have a budget is
+  // chosen in one sheet from the «Категории» button. Under each budget, what was actually spent in the last
+  // three full months. The projection takes its expenses from here, analytics compares with them.
 
-  import CategoryPicker from '../components/CategoryPicker.svelte';
+  import BudgetCategoriesSheet from '../components/BudgetCategoriesSheet.svelte';
   import Header from '../components/Header.svelte';
-  import Icon from '../components/Icon.svelte';
   import NoData from '../components/NoData.svelte';
-  import Sheet from '../components/Sheet.svelte';
-  import { lastFullMonths, spendByBudget } from '../lib/budgets';
+  import { lastFullMonths, spendByBudget, spendByCategory } from '../lib/budgets';
   import { colors } from '../lib/colors.svelte';
-  import { centsToInput, centsToStr, currencySymbol, formatMoney, formatMonthShort, parseUserAmount } from '../lib/format';
+  import { centsToInput, centsToStr, currencySymbol, formatMoney, formatMonthShort, formatMonthSpan, parseUserAmount } from '../lib/format';
   import { categoryLabel, topCategory, type Budget, type Txn } from '../lib/model';
   import { assetTracks } from '../lib/projection';
   import { rates } from '../lib/rates.svelte';
@@ -26,19 +25,11 @@
 
   // Asset loss of value is not money spent: it has no budget.
   const skip = $derived(new Set(assetTracks(m).flatMap((t) => [...t.plan.categories])));
-  const spend = $derived.by(() => {
-    if (!rates.data) return null;
-    const val = (t: Txn) => rates.convert(t.amount, m.accountById.get(t.account)?.currency ?? cur, cur, t.date);
-    return spendByBudget(m, val, months, skip);
-  });
+  const val = (t: Txn) => rates.convert(t.amount, m.accountById.get(t.account)?.currency ?? cur, cur, t.date);
+  const spend = $derived(rates.data ? spendByBudget(m, val, months, skip) : null);
   const avg = (arr: number[] | undefined) => (arr ? arr.reduce((s, v) => s + v, 0) / arr.length : 0);
 
-  // Categories picked with «Добавить» that have no number yet.
-  let added = $state<string[]>([]);
-  const rows = $derived([
-    ...m.budgets,
-    ...added.filter((c) => !m.budgets.some((b) => b.category === c)).map((c): Budget => ({ category: c, amount: 0, currency: cur, note: '' })),
-  ]);
+  const rows = $derived(m.budgets);
 
   const order = $derived(new Map(m.categories.map((c, i) => [c.id, i])));
   const groups = $derived.by(() => {
@@ -83,31 +74,37 @@
     }
     if (v === b.amount) return;
     const name = categoryLabel(m, b.category);
-    const exists = m.budgets.some((x) => x.category === b.category);
-    if (!v) {
-      added = added.filter((c) => c !== b.category);
-      if (!exists) return;
-      app.enqueue({ kind: 'budget', message: `Бюджет: ${name} убран`, category: b.category, row: null });
-      ui.flash('Бюджет убран');
-      return;
-    }
     const row = { category: b.category, amount: centsToStr(v), currency: b.currency };
-    const was = exists ? `${formatMoney(b.amount, b.currency, { cents: 'never' })} → ` : '';
+    const was = `${formatMoney(b.amount, b.currency, { cents: 'never' })} → `;
     app.enqueue({ kind: 'budget', message: `Бюджет: ${name} ${was}${formatMoney(v, b.currency, { cents: 'never' })} в месяц`, category: b.category, row });
-    added = added.filter((c) => c !== b.category);
   }
 
+  // The categories sheet. A newly picked category starts at what it took on average lately, rounded to 5;
+  // the note says so, and the number can be changed right away.
   let picking = $state(false);
-  function add(id: string) {
+  const catSpend = $derived(rates.data ? spendByCategory(m, val, months, skip) : new Map<string, number>());
+  function applyCategories(added: string[], removed: string[]) {
     picking = false;
-    if (m.budgets.some((b) => b.category === id) || added.includes(id)) return;
-    added = [...added, id];
-    // Focus the new field once it is on screen.
-    requestAnimationFrame(() => document.getElementById('budget-' + id)?.focus());
+    const start = (id: string) => Math.round((catSpend.get(id) ?? 0) / 500) * 500;
+    const changes = [
+      ...added.map((category) => ({
+        category,
+        row: { category, amount: centsToStr(start(category)), currency: cur, note: `Среднее за ${formatMonthSpan(months[0], months.length)}` },
+      })),
+      ...removed.map((category) => ({ category, row: null })),
+    ];
+    const names = (ids: string[]) => ids.map((id) => categoryLabel(m, id)).join(', ');
+    const parts = [added.length ? `добавлены ${names(added)}` : '', removed.length ? `убраны ${names(removed)}` : ''].filter(Boolean);
+    app.enqueue({ kind: 'budgets', message: `Бюджеты: ${parts.join('; ')}`, changes });
+    ui.flash(added.length && !removed.length ? 'Бюджеты добавлены' : !added.length ? 'Бюджеты убраны' : 'Бюджеты изменены');
   }
 </script>
 
-<Header title="Бюджеты" />
+<Header title="Бюджеты">
+  {#snippet actions()}
+    {#if app.snapshot}<button class="cats" onclick={() => (picking = true)}>Категории</button>{/if}
+  {/snippet}
+</Header>
 
 <div class="page">
   {#if !app.snapshot}
@@ -167,34 +164,37 @@
       </div>
     {/if}
 
-    <button class="add" onclick={() => (picking = true)}><Icon name="plus" size={18} />Добавить бюджет</button>
-
     {#if outside.length}
       <div class="group">
         <div class="ghead"><span>Вне бюджетов, в среднем за {monthsLabel}</span></div>
         <div class="card list">
           {#each outside as x (x.id)}
-            <button class="row out" onclick={() => add(x.id)}>
+            <div class="row out">
               <span class="name">{categoryLabel(m, x.id)}</span>
               <span class="num muted">{money(x.v)}</span>
-              <span class="plus"><Icon name="plus" size={16} /></span>
-            </button>
+            </div>
           {/each}
         </div>
       </div>
     {/if}
 
     <p class="hint muted">
-      Пустое поле убирает бюджет. Бюджет на категорию целиком считает все её подкатегории. Траты на несколько месяцев
-      считаются по месяцам, как в аналитике. Прогноз берёт расходы отсюда.
+      Пустое поле или 0 — нулевой бюджет: категория остаётся в списке. Какие категории здесь, выбирается кнопкой
+      «Категории» вверху. Бюджет на категорию целиком считает все её подкатегории, кроме тех, у которых бюджет свой.
+      Траты на несколько месяцев считаются по месяцам, как в аналитике. Прогноз берёт расходы отсюда.
     </p>
   {/if}
 </div>
 
 {#if picking}
-  <Sheet title="Бюджет на категорию" onclose={() => (picking = false)}>
-    <CategoryPicker {m} type="expense" selected={null} groups onpick={add} onback={() => (picking = false)} />
-  </Sheet>
+  <BudgetCategoriesSheet
+    {m}
+    current={m.budgets.map((b) => b.category)}
+    spend={catSpend}
+    {skip}
+    currency={cur}
+    onapply={applyCategories}
+    onclose={() => (picking = false)} />
 {/if}
 
 <style>
@@ -280,20 +280,10 @@
     color: var(--text-2);
     font-weight: 600;
   }
-  .out .plus {
-    display: grid;
-    color: var(--accent);
-  }
-  .add {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    width: 100%;
-    margin-top: 16px;
-    padding: 12px;
+  .cats {
     color: var(--accent);
     font-weight: 600;
+    padding: 8px 4px;
   }
   .hint {
     font-size: 13px;

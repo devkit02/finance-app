@@ -27,7 +27,9 @@ export type Op =
   // A market value estimate of an investment account: one row in assets.csv.
   | (OpBase & { kind: 'estimate'; row: Row })
   // A category's budget in budgets.csv: set (row) or removed (null).
-  | (OpBase & { kind: 'budget'; category: string; row: Row | null });
+  | (OpBase & { kind: 'budget'; category: string; row: Row | null })
+  // Several budgets at once, in one commit: categories picked or dropped together.
+  | (OpBase & { kind: 'budgets'; changes: { category: string; row: Row | null }[] });
 
 /** An action as it is queued: the queue gives it an id and a time itself. */
 export type NewOp = WithoutId<Op>;
@@ -53,6 +55,18 @@ function headerFor(files: Files): string[] {
     if (h.length) return h;
   }
   return TXN_COLUMNS;
+}
+
+const BUDGET_COLUMNS = ['category', 'amount', 'currency', 'note'];
+
+/** Sets a category's row in budgets.csv, or removes it when row is null. */
+function putBudget(text: string, category: string, row: Row | null): string {
+  const t = table(BUDGETS_PATH, text);
+  const same = t.rows.find((r) => r.values.category === category);
+  if (!row) return same ? removeRange(text, same.start, same.end) : text;
+  // The note says where the number came from; a new number keeps it unless the change brings its own.
+  const line = rowLine(t.header.length ? t.header : BUDGET_COLUMNS, { ...(same?.values ?? {}), ...row });
+  return same ? replaceRange(text, same.start, same.end, line) : insertLine(text, text.length, line);
 }
 
 /** Insert by date and time: after the last row that is not later than the new one. */
@@ -157,22 +171,12 @@ export function applyOp(files: Files, op: Op): ApplyResult {
       }
       return finish(files, cur);
     }
-    case 'budget': {
-      const header = ['category', 'amount', 'currency', 'note'];
-      const text = files[BUDGETS_PATH] || header.join(',') + '\n';
-      const t = table(BUDGETS_PATH, text);
-      const same = t.rows.find((r) => r.values.category === op.category);
-      let out: string;
-      if (!op.row) {
-        if (!same) return { status: 'noop' };
-        out = removeRange(text, same.start, same.end);
-      } else {
-        // The note says where the number came from; a new number keeps it unless the op brings its own.
-        const row = { ...(same?.values ?? {}), ...op.row };
-        const line = rowLine(t.header.length ? t.header : header, row);
-        out = same ? replaceRange(text, same.start, same.end, line) : insertLine(text, text.length, line);
-      }
-      return finish(files, { ...files, [BUDGETS_PATH]: out });
+    case 'budget':
+    case 'budgets': {
+      const changes = op.kind === 'budget' ? [{ category: op.category, row: op.row }] : op.changes;
+      let text = files[BUDGETS_PATH] || BUDGET_COLUMNS.join(',') + '\n';
+      for (const c of changes) text = putBudget(text, c.category, c.row);
+      return finish(files, { ...files, [BUDGETS_PATH]: text });
     }
     case 'estimate': {
       const out = putEstimate(files, op.row);

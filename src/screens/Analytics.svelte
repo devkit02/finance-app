@@ -12,7 +12,6 @@
   import { onMount } from 'svelte';
   import BreakdownSheet from '../components/BreakdownSheet.svelte';
   import Donut from '../components/Donut.svelte';
-  import PaceChart from '../components/PaceChart.svelte';
   import FilterButton from '../components/FilterButton.svelte';
   import Header from '../components/Header.svelte';
   import Icon from '../components/Icon.svelte';
@@ -27,11 +26,10 @@
     totals,
     wholeMonths,
   } from '../lib/analytics';
-  import { budgetOf, lastFullMonths, monthShapes } from '../lib/budgets';
+  import { budgetOf } from '../lib/budgets';
   import { colors } from '../lib/colors.svelte';
   import { formatDateShort, formatMoney } from '../lib/format';
   import { categoryLabel, isTaxCategory, topCategory, type Txn } from '../lib/model';
-  import { assetTracks } from '../lib/projection';
   import { rates } from '../lib/rates.svelte';
   import { router } from '../lib/router.svelte';
   import { activeExclusions, scope, scopeMatcher, type ScopeValue } from '../lib/scope.svelte';
@@ -85,7 +83,6 @@
   const periodTxns = $derived(m.atxns.filter((t) => t.adate >= lo && t.adate <= hi && counted(t)));
   const tot = $derived(totals(periodTxns, val));
   const tree = $derived(categoryTree(m, periodTxns, val, flow));
-  const flowTotal = $derived(tree.reduce((s, n) => s + Math.max(0, n.amount), 0));
   const maxNode = $derived(Math.max(1, ...tree.map((n) => n.amount)));
 
   // The period's length up to today: for the daily and monthly averages.
@@ -172,51 +169,6 @@
   const covered = (id: string, amount: number, kids: { id: string; amount: number }[]) =>
     kids.length ? kids.reduce((s, c) => s + (budgetOf(m, c.id) ? c.amount : 0), 0) : budgetOf(m, id) ? amount : 0;
 
-  // One month of expenses: spending by day against the plan. The plan is the budgets, and the line is then only
-  // the budgeted categories; without budgets, all expenses against the usual month (6 months before).
-  // The plan builds up the way each budget's spending did in the 3 months before: rent comes at the start
-  // of the month, groceries all along. A budget with no history there is spread evenly.
-  const declineCats = $derived(new Set(assetTracks(m).flatMap((t) => [...t.plan.categories])));
-  const pace = $derived.by(() => {
-    if (!oneMonth || flow !== 'expense' || !rates.data) return null;
-    const byBudget = m.budgets.length > 0;
-    const days = new Date(Number(oneMonth.slice(0, 4)), Number(oneMonth.slice(5, 7)), 0).getDate();
-    const even = Array.from({ length: days }, (_, d) => (d + 1) / days);
-    const hist = lastFullMonths(oneMonth, 3);
-    let curve: number[];
-    if (byBudget) {
-      const shapes = monthShapes(m, val, hist, days, (t) => (counted(t) && !isTaxCategory(t.category) ? (budgetOf(m, t.category)?.category ?? null) : null));
-      curve = new Array<number>(days).fill(0);
-      for (const b of m.budgets) {
-        const v = rates.convert(b.amount, b.currency, cur, today) ?? 0;
-        const sh = shapes.get(b.category) ?? even;
-        for (let d = 0; d < days; d++) curve[d] += v * sh[d];
-      }
-    } else {
-      if (!expenseAvg) return null;
-      const sh = monthShapes(m, val, hist, days, (t) => (counted(t) && !isTaxCategory(t.category) ? 'all' : null)).get('all') ?? even;
-      curve = sh.map((x) => x * expenseAvg);
-    }
-    if (!curve[days - 1]) return null;
-    const daily = new Array<number>(days).fill(0);
-    let outside = 0;
-    for (const t of periodTxns) {
-      if (t.type !== 'expense' || isTaxCategory(t.category)) continue;
-      const v = val(t);
-      if (v == null) continue;
-      if (byBudget && !budgetOf(m, t.category)) {
-        if (!declineCats.has(t.category)) outside -= v;
-        continue;
-      }
-      daily[Number(t.adate.slice(8, 10)) - 1] -= v;
-    }
-    const last = oneMonth === thisMonth ? Number(today.slice(8, 10)) : days;
-    const spent: number[] = [];
-    let sum = 0;
-    for (let d = 0; d < last; d++) spent.push((sum += daily[d]));
-    return { curve, spent, byBudget, outside };
-  });
-
   const pct = (v: number, total: number) => (total ? Math.round((v / total) * 100) : 0);
   // Large amounts without cents, small ones with cents, so they don't turn into «0 €».
   const money = (v: number) => formatMoney(v, cur, { cents: Math.abs(v) < 1000 ? 'always' : 'never' });
@@ -300,24 +252,12 @@
 
     {#if tree.length}
       <div class="card block">
-        {#if pace}
-          <PaceChart month={oneMonth!} spent={pace.spent} plan={pace.curve} planLabel={pace.byBudget ? 'бюджет' : 'обычно'} currency={cur} />
-          <p class="note muted">
-            {#if pace.byBudget}
-              Траты в категориях с бюджетом{pace.outside >= 100 ? `, вне бюджетов ещё ${formatMoney(pace.outside, cur, { cents: 'never' })}` : ''}.
-              Снижение стоимости машины и налоги не входят. <a href="#/budgets">Бюджеты</a>
-            {:else}
-              Все расходы. Пунктир — средний месяц за полгода до этого. Бюджеты задаются на <a href="#/budgets">своём экране</a>.
-            {/if}
-          </p>
-        {:else}
-          <Donut nodes={tree} currency={cur} bind:selected={view.selected} />
-        {/if}
+        <Donut nodes={tree} currency={cur} bind:selected={view.selected} />
         <div class="cats">
           {#each tree as n (n.id)}
             {@const hasKids = n.children.length > 0}
             {@const budget = budgetBy.top.get(n.id)}
-            {@const inBudget = budget ? covered(n.id, n.amount, n.children) : 0}
+            {@const inBudget = budget != null ? covered(n.id, n.amount, n.children) : 0}
             <button
               class="cat"
               class:sel={view.selected === n.id}
@@ -325,16 +265,14 @@
               <span class="sw" style:background={colors.of(n.id)}></span>
               <span class="cname">{n.name}</span>
               <span class="cval num">{money(n.amount)}</span>
-              {#if budget}
+              {#if budget != null}
                 <span class="cpct num" class:over={inBudget > budget}>из {formatMoney(budget, cur, { cents: 'never' }).replace(/\s?[^\d\s]+$/, '')}</span>
-              {:else}
-                <span class="cpct num">{pct(n.amount, flowTotal)}%</span>
               {/if}
               <span class="meter">
                 <span class="fill" style:width="{Math.max(0, (n.amount / scale) * 100)}%" style:background={colors.of(n.id)}>
-                  {#if budget && inBudget < n.amount}<span class="unbudgeted" style:width="{(1 - Math.max(0, inBudget) / n.amount) * 100}%"></span>{/if}
+                  {#if budget != null && inBudget < n.amount}<span class="unbudgeted" style:width="{(1 - Math.max(0, inBudget) / n.amount) * 100}%"></span>{/if}
                 </span>
-                {#if budget}<span class="btick" style:left="{(budget / scale) * 100}%"></span>{/if}
+                {#if budget != null}<span class="btick" style:left="{(budget / scale) * 100}%"></span>{/if}
               </span>
               {#if hasKids}<span class="chev" class:open={open.has(n.id)}><Icon name="down" size={16} /></span>{:else}<span class="chev"><Icon name="right" size={16} /></span>{/if}
             </button>
@@ -347,10 +285,8 @@
                   onclick={() => (breakdown = c.id)}>
                   <span class="cname">{c.name}</span>
                   <span class="cval num">{money(c.amount)}</span>
-                  {#if cbudget}
+                  {#if cbudget != null}
                     <span class="cpct num" class:over={c.amount > cbudget}>из {formatMoney(cbudget, cur, { cents: 'never' }).replace(/\s?[^\d\s]+$/, '')}</span>
-                  {:else}
-                    <span class="cpct num">{pct(c.amount, n.amount)}%</span>
                   {/if}
                   <span class="chev"><Icon name="right" size={16} /></span>
                 </button>
@@ -576,10 +512,6 @@
   }
   .cpct.over {
     color: var(--neg);
-  }
-  .note {
-    font-size: 12.5px;
-    margin: 8px 2px 0;
   }
   .center {
     text-align: center;

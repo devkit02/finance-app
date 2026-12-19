@@ -2,7 +2,7 @@
   // Net worth by month: actual as a solid line, forecast dashed from the build month.
   // A finger or the cursor shows the values of the nearest month.
 
-  import { PAD_L, axisWidth, niceStep, tickLabel, ticksBetween } from '../lib/chart';
+  import { AXIS_GAP, PAD_END, axisWidth, niceStep, tickLabel, ticksBetween } from '../lib/chart';
   import { formatMoney, formatMonth } from '../lib/format';
 
   let {
@@ -27,7 +27,9 @@
     return { lo, hi, step };
   });
   const ticks = $derived(ticksBetween(range.lo, range.hi, range.step));
-  const PAD_R = $derived(axisWidth(ticks.map(tickLabel)));
+  const AX = $derived(axisWidth(ticks.map(tickLabel)));
+  const PAD_L = $derived(AX + AXIS_GAP);
+  const PAD_R = PAD_END;
 
   const plotH = H - PAD_B - PAD_T;
   const x = (i: number) => PAD_L + (months.length > 1 ? (i / (months.length - 1)) * (W - PAD_L - PAD_R) : 0);
@@ -81,8 +83,8 @@
   onpointerdown={move}
   onpointerleave={() => (hover = null)}>
   {#each ticks as t (t)}
-    <line x1={0} x2={W - PAD_R + 4} y1={y(t * 100)} y2={y(t * 100)} class={t === 0 ? 'base' : 'grid'} />
-    <text x={W} y={y(t * 100) + 3.5} class="tick" text-anchor="end">{tickLabel(t)}</text>
+    <line x1={AX} x2={W} y1={y(t * 100)} y2={y(t * 100)} class={t === 0 ? 'base' : 'grid'} />
+    <text x={AX - 4} y={y(t * 100) + 3.5} class="tick" text-anchor="end">{tickLabel(t)}</text>
   {/each}
   {#each years as { mo, k } (mo)}
     <text x={x(k)} y={H - 6} class="tick" text-anchor="middle">{mo.slice(0, 4)}</text>

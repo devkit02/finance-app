@@ -56,9 +56,8 @@
     display: flex;
     justify-content: center;
     padding: 6px max(4px, env(safe-area-inset-right, 0px)) calc(var(--safe-bottom) + 4px) max(4px, env(safe-area-inset-left, 0px));
-    background: color-mix(in srgb, var(--bg) 94%, transparent);
-    backdrop-filter: saturate(180%) blur(18px);
-    -webkit-backdrop-filter: saturate(180%) blur(18px);
+    /* Opaque for the same reason as the header: no edge blur from iOS over the labels. */
+    background: var(--bg);
     border-top: 1px solid var(--line);
   }
   a {

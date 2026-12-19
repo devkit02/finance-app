@@ -4,7 +4,7 @@
   // If the value dropped right at purchase, a point with the purchase price stands before the first month, with a drop down.
   // The value scale doesn't start at zero, so both the drop at purchase and the slope are visible.
 
-  import { PAD_L, axisWidth, niceStep, tickLabel, ticksBetween } from '../lib/chart';
+  import { AXIS_GAP, PAD_END, axisWidth, niceStep, tickLabel, ticksBetween } from '../lib/chart';
   import { formatMoney, formatMonth } from '../lib/format';
 
   let {
@@ -61,7 +61,9 @@
   const GAIN_H = 14;
   const y2 = (c: number) => 6 + (H2 - 6 - PAD_B - GAIN_H) * (1 - Math.max(0, c) / 100 / s2.top);
   const ticks = (s: { step: number; top: number }) => ticksBetween(0, s.top, s.step);
-  const PAD_R = $derived(axisWidth([...ticks1, ...ticks(s2)].map(tickLabel)));
+  const AX = $derived(axisWidth([...ticks1, ...ticks(s2)].map(tickLabel)));
+  const PAD_L = $derived(AX + AXIS_GAP);
+  const PAD_R = PAD_END;
 
   const cut = $derived(Math.max(0, Math.min(len - 1, nowIndex)));
   function path(at: (i: number) => number, from: number, to: number): string {
@@ -103,8 +105,8 @@
 <div bind:this={box} class="plots" onpointermove={move} onpointerdown={move} onpointerleave={() => (hover = null)} role="presentation">
   <svg viewBox="0 0 {W} {H1}" role="img" aria-label="Стоимость целиком и вложенные деньги по месяцам">
     {#each ticks1 as t (t)}
-      <line x1={0} x2={W - PAD_R + 4} y1={y1(t * 100)} y2={y1(t * 100)} class={t === s1.bottom ? 'base' : 'grid'} />
-      <text x={W} y={y1(t * 100) + 3.5} class="tick" text-anchor="end">{tickLabel(t)}</text>
+      <line x1={AX} x2={W} y1={y1(t * 100)} y2={y1(t * 100)} class={t === s1.bottom ? 'base' : 'grid'} />
+      <text x={AX - 4} y={y1(t * 100) + 3.5} class="tick" text-anchor="end">{tickLabel(t)}</text>
     {/each}
     {#each years as { mo, i: k } (mo)}
       <text x={x(k)} y={H1 - 5} class="tick" text-anchor="middle">{mo.slice(0, 4)}</text>
@@ -126,8 +128,8 @@
 
   <svg viewBox="0 0 {W} {H2}" role="img" aria-label="Снижение стоимости моей доли по месяцам">
     {#each ticks(s2) as t (t)}
-      <line x1={0} x2={W - PAD_R + 4} y1={y2(t * 100)} y2={y2(t * 100)} class={t === 0 ? 'base' : 'grid'} />
-      <text x={W} y={y2(t * 100) + 3.5} class="tick" text-anchor="end">{tickLabel(t)}</text>
+      <line x1={AX} x2={W} y1={y2(t * 100)} y2={y2(t * 100)} class={t === 0 ? 'base' : 'grid'} />
+      <text x={AX - 4} y={y2(t * 100) + 3.5} class="tick" text-anchor="end">{tickLabel(t)}</text>
     {/each}
     {#each losses as v, k (k)}
       {#if v > 0}

@@ -42,9 +42,11 @@
   });
 
   const showAuthBanner = $derived(app.error?.kind === 'auth' && router.path !== '/settings');
+  // The «+» button only where adding belongs: transactions, and accounts (a new account).
+  const showAdd = $derived(router.path === '/ops' || router.path === '/accounts');
 </script>
 
-<div class="shell">
+<div class="shell" class:with-add={showAdd}>
   {#if showAuthBanner}
     <a class="banner" href="#/settings">
       <Icon name="alert" size={18} />
@@ -78,7 +80,7 @@
     {/if}
   </main>
 
-  <AddButton />
+  {#if showAdd}<AddButton />{/if}
   <TabBar />
 
   {#if ui.entry}
@@ -106,7 +108,10 @@
 <style>
   .shell {
     min-height: 100dvh;
-    /* Room for the tab bar and the «+» button above it, so they don't cover the last row. */
+    /* Room for the tab bar, and the «+» button above it, so they don't cover the last row. */
+    padding-bottom: calc(var(--tabbar) + 20px);
+  }
+  .shell.with-add {
     padding-bottom: calc(var(--tabbar) + 84px);
   }
   .banner {

@@ -1,7 +1,7 @@
 <script lang="ts">
   // Line by month with a crosshair: a finger or the cursor shows the value of the nearest point.
 
-  import { PAD_L, axisWidth, niceStep, tickLabel, ticksBetween } from '../lib/chart';
+  import { AXIS_GAP, PAD_END, axisWidth, niceStep, tickLabel, ticksBetween } from '../lib/chart';
   import { formatMoney, formatMonth } from '../lib/format';
 
   let { points, currency }: { points: { month: string; value: number }[]; currency: string } = $props();
@@ -22,7 +22,9 @@
   });
 
   const ticks = $derived(ticksBetween(range.lo, range.hi, range.step));
-  const PAD_R = $derived(axisWidth(ticks.map(tickLabel)));
+  const AX = $derived(axisWidth(ticks.map(tickLabel)));
+  const PAD_L = $derived(AX + AXIS_GAP);
+  const PAD_R = PAD_END;
   const plotH = H - PAD_B - PAD_T;
   const x = (i: number) => PAD_L + (points.length > 1 ? (i / (points.length - 1)) * (W - PAD_L - PAD_R) : 0);
   const y = (v: number) => PAD_T + plotH - ((v - range.lo) / (range.hi - range.lo || 1)) * plotH;
@@ -60,8 +62,8 @@
   onpointerdown={move}
   onpointerleave={() => (hover = null)}>
   {#each ticks as t (t)}
-    <line x1={0} x2={W - PAD_R + 4} y1={y(t)} y2={y(t)} class={t === 0 ? 'base' : 'grid'} />
-    <text x={W} y={y(t) + 3.5} class="tick" text-anchor="end">{tickLabel(t)}</text>
+    <line x1={AX} x2={W} y1={y(t)} y2={y(t)} class={t === 0 ? 'base' : 'grid'} />
+    <text x={AX - 4} y={y(t) + 3.5} class="tick" text-anchor="end">{tickLabel(t)}</text>
   {/each}
   {#each yearMarks as { p, i } (p.month)}
     <text x={x(i)} y={H - 6} class="tick" text-anchor="middle">{p.month.slice(0, 4)}</text>

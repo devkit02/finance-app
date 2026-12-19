@@ -16,24 +16,28 @@ export function ticksBetween(lo: number, hi: number, step: number): number[] {
   return Array.from({ length: Math.round((hi - lo) / step) + 1 }, (_, i) => lo + i * step);
 }
 
-/** Left padding of a plot: room for the first year label, which is centred on the first month. */
-export const PAD_L = 12;
+/** Room between the value axis and the first month: a year label is centred on it. */
+export const AXIS_GAP = 12;
+
+/** Room after the last month: for its dot or half a bar. */
+export const PAD_END = 8;
 
 /**
- * Width of the value axis on the right, as in Stocks on iPhone: the grid lines stop short of it and the labels
- * are right-aligned to the edge, so a long label is never cut off. Sized by the longest label.
+ * Width of the value axis on the left, sized by its longest label: the labels are right-aligned against the grid,
+ * so a long one is never cut off at the edge.
  */
 export function axisWidth(labels: string[]): number {
-  return Math.round(Math.max(3, ...labels.map((l) => l.length)) * 5.6 + 8);
+  return Math.round(Math.max(3, ...labels.map((l) => l.length)) * 5.6 + 6);
 }
 
 /**
- * Upper limit for a scale when one or two values stand far above the rest, so they don't flatten the others;
- * the values above it are drawn clipped and labelled. Null when nothing needs clipping. Takes magnitudes.
+ * Upper limit for a scale when a few values stand far above the rest, so they don't flatten the others: k times
+ * the 90th percentile. The values above it are drawn clipped and labelled. Null when nothing is above it, or
+ * when there are too few values to tell. Takes magnitudes.
  */
-export function outlierCap(values: number[]): number | null {
-  const s = values.filter((v) => v > 0).sort((a, b) => b - a);
-  if (s.length < 6) return null;
-  for (let k = 1; k <= 2; k++) if (s[k - 1] > 1.6 * s[k]) return s[k] * 1.15;
-  return null;
+export function outlierCap(values: number[], k = 1.5): number | null {
+  const s = values.filter((v) => v > 0).sort((a, b) => a - b);
+  if (s.length < 12) return null;
+  const cap = s[Math.floor((s.length - 1) * 0.9)] * k;
+  return s[s.length - 1] > cap ? cap : null;
 }

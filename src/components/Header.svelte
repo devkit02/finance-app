@@ -35,9 +35,9 @@
     top: 0;
     z-index: 10;
     padding: calc(var(--safe-top) + 10px) 16px 10px;
-    background: color-mix(in srgb, var(--bg) 82%, transparent);
-    backdrop-filter: saturate(180%) blur(18px);
-    -webkit-backdrop-filter: saturate(180%) blur(18px);
+    /* Opaque, without a backdrop blur: iOS then takes this colour for the status bar edge instead of blurring
+       the top of the title under it. */
+    background: var(--bg);
   }
   .row {
     display: flex;
