@@ -244,7 +244,7 @@
   }
   .day {
     position: sticky;
-    top: calc(var(--safe-top) + 64px);
+    top: var(--header-h);
     z-index: 1;
     margin: 0 -4px;
     padding: 14px 8px 6px;

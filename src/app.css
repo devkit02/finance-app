@@ -23,6 +23,12 @@
   --radius: 18px;
   --radius-sm: 12px;
   --safe-top: env(safe-area-inset-top, 0px);
+  /* In the installed app on iOS 26+, with the status bar over the page (black-translucent), iOS blurs a band
+     about 25px below the status bar whatever the page does. Headers start this much lower in that case only, so
+     the band covers their plain background and not the title. Zero in Safari, where there is no top inset. */
+  --edge-blur: min(16px, var(--safe-top));
+  /* Height of the screen header: sticky elements under it stop here. */
+  --header-h: calc(var(--safe-top) + var(--edge-blur) + 62px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   /* The tab bar: its tabs' height, and all of it above the bottom edge. */
   --tabbar-h: 46px;

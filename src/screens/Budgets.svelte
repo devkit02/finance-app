@@ -51,14 +51,6 @@
   const split = $derived({ multi: groups.filter((g) => !whole(g)), single: groups.filter(whole) });
   const total = $derived(rows.reduce((s, b) => s + conv(b.amount, b.currency), 0));
   const factTotal = $derived(spend ? [...spend.byBudget.values()].reduce((s, a) => s + avg(a), 0) : 0);
-  const outside = $derived(
-    spend
-      ? [...spend.outside.entries()]
-          .map(([id, arr]) => ({ id, v: avg(arr) }))
-          .filter((x) => Math.round(x.v / 100) > 0)
-          .sort((a, b) => b.v - a.v)
-      : [],
-  );
   const monthsLabel = $derived(`${formatMonthShort(months[0])} – ${formatMonthShort(months[2])}`);
 
   const label = (b: Budget, alone = false) => {
@@ -115,9 +107,7 @@
       <span class="big num">{money(total)}</span>
       {#if spend}
         <span class="sub muted">
-          За {monthsLabel} по этим категориям уходило в среднем {money(factTotal)} в месяц{#if outside.length}, вне бюджетов — ещё {money(
-              outside.reduce((s, x) => s + x.v, 0),
-            )}{/if}.
+          За {monthsLabel} по этим категориям уходило в среднем {money(factTotal)} в месяц.
         </span>
       {/if}
     </div>
@@ -160,20 +150,6 @@
       <div class="group">
         <div class="card list">
           {#each split.single as g (g.id)}{@render budgetRow(g.items[0], true)}{/each}
-        </div>
-      </div>
-    {/if}
-
-    {#if outside.length}
-      <div class="group">
-        <div class="ghead"><span>Вне бюджетов, в среднем за {monthsLabel}</span></div>
-        <div class="card list">
-          {#each outside as x (x.id)}
-            <div class="row out">
-              <span class="name">{categoryLabel(m, x.id)}</span>
-              <span class="num muted">{money(x.v)}</span>
-            </div>
-          {/each}
         </div>
       </div>
     {/if}

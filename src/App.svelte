@@ -118,7 +118,7 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: calc(var(--safe-top) + 10px) 16px 10px;
+    padding: calc(var(--safe-top) + var(--edge-blur) + 10px) 16px 10px;
     background: var(--warn-soft);
     color: var(--warn);
     font-size: 14px;
@@ -148,7 +148,7 @@
     position: fixed;
     left: 16px;
     right: 16px;
-    top: calc(var(--safe-top) + 8px);
+    top: calc(var(--safe-top) + var(--edge-blur) + 8px);
     z-index: 70;
     max-width: 480px;
     margin: 0 auto;

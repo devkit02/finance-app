@@ -34,9 +34,9 @@
     position: sticky;
     top: 0;
     z-index: 10;
-    padding: calc(var(--safe-top) + 10px) 16px 10px;
-    /* Opaque, without a backdrop blur: iOS then takes this colour for the status bar edge instead of blurring
-       the top of the title under it. */
+    padding: calc(var(--safe-top) + var(--edge-blur) + 10px) 16px 8px;
+    /* Opaque, without a backdrop blur: iOS takes this colour for the status bar, and the band it blurs below
+       the status bar covers only this plain background (see --edge-blur). */
     background: var(--bg);
   }
   .row {
