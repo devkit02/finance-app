@@ -22,6 +22,8 @@ export interface AssetPlan {
   category: string;
   /** Все категории строк, которые ставит приложение: потери и выгода при смене доли. */
   categories: Set<string>;
+  /** Tags of the rows the app writes (the buy event's tags column). */
+  tags: string[];
   /** У смены доли может быть своя категория: например, выгода при выкупе — доход. */
   shares: { date: string; share: number; category: string; note: string }[];
   estimates: { date: string; value: number; note: string }[];
@@ -64,6 +66,7 @@ export function assetPlan(m: Model, accountId: string): AssetPlan | null {
     drop: drop ? Number(drop.value) || 0 : 0,
     category: buy.category,
     categories: new Set([buy.category, ...shares.map((e) => e.category)]),
+    tags: buy.tags,
     shares,
     estimates: ev.filter((e) => e.event === 'estimate').map((e) => ({ date: e.date, value: parseCents(e.value), note: e.note })),
   };
@@ -201,11 +204,12 @@ export function diffDerived(m: Model, plan: AssetPlan, want: DerivedRow[]): Deri
   const used = new Set<string>();
   let added = 0;
   let changed = 0;
+  const tags = plan.tags.join(';');
   const rows = want.map((d) => {
     const old = have.get(d.date + ' ' + d.time);
     if (old) {
       have.delete(d.date + ' ' + d.time);
-      if (old.amount !== d.amount || old.note !== d.note || old.category !== d.category) changed++;
+      if (old.amount !== d.amount || old.note !== d.note || old.category !== d.category || (old.row.tags ?? '') !== tags) changed++;
     } else added++;
     const id = old?.id ?? newTxnId((x) => m.txnById.has(x) || used.has(x));
     used.add(id);
@@ -221,7 +225,7 @@ export function diffDerived(m: Model, plan: AssetPlan, want: DerivedRow[]): Deri
       to_amount: '',
       counterparty: old?.counterparty ?? '',
       note: d.note,
-      tags: old?.row.tags ?? '',
+      tags,
     };
     return row;
   });

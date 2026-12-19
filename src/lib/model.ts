@@ -124,7 +124,11 @@ export interface AssetEvent {
   date: string;
   event: string;
   value: string;
+  /** Currency of value when it differs from the account's; empty means the account currency. */
+  currency: string;
   category: string;
+  /** For buy: tags the app puts on the rows it writes for this asset. */
+  tags: string[];
   note: string;
 }
 
@@ -216,7 +220,16 @@ export function buildModel(files: Files, pendingIds: Set<string>, today: string)
   const assetEvents: AssetEvent[] = [];
   if (files[ASSETS_PATH]) {
     for (const { values: r } of table(ASSETS_PATH, files[ASSETS_PATH]).rows) {
-      assetEvents.push({ account: r.account, date: r.date, event: r.event, value: r.value, category: r.category ?? '', note: r.note ?? '' });
+      assetEvents.push({
+        account: r.account,
+        date: r.date,
+        event: r.event,
+        value: r.value,
+        currency: r.currency ?? '',
+        category: r.category ?? '',
+        tags: r.tags ? r.tags.split(';').filter(Boolean) : [],
+        note: r.note ?? '',
+      });
     }
   }
 
